@@ -4,6 +4,7 @@ import com.cricketlivescore.data.model.CricketApiResponse
 import com.cricketlivescore.data.model.MatchesResult
 import com.cricketlivescore.data.model.QuotaInfo
 import com.cricketlivescore.data.model.isQuotaExceededMessage
+import com.cricketlivescore.data.model.sortMatchesSmartly
 import com.cricketlivescore.data.model.toDomain
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -120,10 +121,11 @@ class CricketApiClient(
                         }
                     }
 
-                    val matches = parsed.data
-                        .orEmpty()
-                        .map { it.toDomain() }
-                        .sortedWith(compareBy { it.lifecycle.sortOrder })
+                    val matches = sortMatchesSmartly(
+                        parsed.data
+                            .orEmpty()
+                            .map { it.toDomain() }
+                    )
 
                     ApiResult.Success(MatchesResult(matches = matches, quota = quota))
                 }

@@ -5,6 +5,7 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -40,11 +41,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.cricketlivescore.data.api.ApiError
-import com.cricketlivescore.data.model.MatchFilter
 import com.cricketlivescore.ui.theme.BorderStrong
 import com.cricketlivescore.ui.theme.BorderSubtle
 import com.cricketlivescore.ui.theme.ErrorCoral
@@ -77,7 +80,7 @@ fun LoadingSkeletonList(modifier: Modifier = Modifier) {
     Column(
         modifier = modifier
             .fillMaxSize()
-            .padding(horizontal = 16.dp, vertical = 6.dp),
+            .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         repeat(4) {
@@ -92,22 +95,19 @@ private fun SkeletonMatchCard(alpha: Float) {
         modifier = Modifier
             .fillMaxWidth()
             .alpha(alpha)
-            .clip(RoundedCornerShape(20.dp))
+            .clip(RoundedCornerShape(18.dp))
             .background(SurfaceElevated)
-            .border(1.dp, BorderSubtle, RoundedCornerShape(20.dp))
-            .padding(horizontal = 18.dp, vertical = 16.dp)
+            .border(1.dp, BorderSubtle, RoundedCornerShape(18.dp))
+            .padding(horizontal = 16.dp, vertical = 14.dp)
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                SkeletonBox(width = 48.dp, height = 22.dp, corner = 6.dp)
-                SkeletonBox(width = 52.dp, height = 22.dp, corner = 6.dp)
-            }
-            SkeletonBox(width = 76.dp, height = 16.dp, corner = 6.dp)
+            SkeletonBox(width = 180.dp, height = 14.dp, corner = 6.dp)
+            SkeletonBox(width = 50.dp, height = 18.dp, corner = 6.dp)
         }
-        Spacer(modifier = Modifier.height(18.dp))
+        Spacer(modifier = Modifier.height(16.dp))
         repeat(2) { idx ->
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -116,35 +116,27 @@ private fun SkeletonMatchCard(alpha: Float) {
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(40.dp)
+                            .size(28.dp)
                             .clip(CircleShape)
                             .background(SurfaceElevatedHigh)
                     )
-                    SkeletonBox(width = 110.dp, height = 18.dp, corner = 6.dp)
+                    SkeletonBox(width = 48.dp, height = 18.dp, corner = 6.dp)
                 }
-                Column(horizontalAlignment = Alignment.End) {
-                    SkeletonBox(width = 78.dp, height = 30.dp, corner = 8.dp)
-                    Spacer(modifier = Modifier.height(6.dp))
-                    SkeletonBox(width = 88.dp, height = 12.dp, corner = 6.dp)
-                }
+                SkeletonBox(width = 108.dp, height = 22.dp, corner = 6.dp)
             }
-            if (idx == 0) Spacer(modifier = Modifier.height(14.dp))
+            if (idx == 0) Spacer(modifier = Modifier.height(12.dp))
         }
-        Spacer(modifier = Modifier.height(18.dp))
-        SkeletonBox(width = 210.dp, height = 14.dp, corner = 6.dp)
+        Spacer(modifier = Modifier.height(14.dp))
+        SkeletonBox(width = 190.dp, height = 13.dp, corner = 6.dp)
     }
 }
 
 @Composable
-private fun SkeletonBox(
-    width: androidx.compose.ui.unit.Dp,
-    height: androidx.compose.ui.unit.Dp,
-    corner: androidx.compose.ui.unit.Dp
-) {
+private fun SkeletonBox(width: Dp, height: Dp, corner: Dp) {
     Box(
         modifier = Modifier
             .size(width = width, height = height)
@@ -301,10 +293,11 @@ fun ErrorStateView(
 
 @Composable
 fun EmptyStateView(
-    selectedFilter: MatchFilter,
-    hasAnyMatches: Boolean,
-    onShowAll: () -> Unit,
-    onRefresh: () -> Unit,
+    title: String,
+    subtitle: String,
+    actionLabel: String,
+    onAction: () -> Unit,
+    showRefreshIcon: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     Column(
@@ -331,45 +324,25 @@ fun EmptyStateView(
         }
         Spacer(modifier = Modifier.height(18.dp))
         Text(
-            text = if (selectedFilter == MatchFilter.ALL || !hasAnyMatches) {
-                "No Live Matches Right Now"
-            } else {
-                "No ${selectedFilter.label} Matches"
-            },
+            text = title,
             style = MaterialTheme.typography.titleLarge,
             color = TextPrimary,
             textAlign = TextAlign.Center
         )
         Spacer(modifier = Modifier.height(8.dp))
         Text(
-            text = if (selectedFilter != MatchFilter.ALL && hasAnyMatches) {
-                "There are no active ${selectedFilter.label} fixtures in the current feed. Switch back to All to see other formats."
-            } else {
-                "Pull down or tap refresh later when international matches are underway."
-            },
+            text = subtitle,
             style = MaterialTheme.typography.bodyMedium,
             color = TextSecondary,
             textAlign = TextAlign.Center
         )
         Spacer(modifier = Modifier.height(22.dp))
-        if (selectedFilter != MatchFilter.ALL && hasAnyMatches) {
-            OutlinedButton(
-                onClick = onShowAll,
-                shape = RoundedCornerShape(12.dp),
-                border = androidx.compose.foundation.BorderStroke(1.dp, BorderStrong)
-            ) {
-                Text(
-                    text = "Show All Matches",
-                    color = TextPrimary,
-                    style = MaterialTheme.typography.labelMedium
-                )
-            }
-        } else {
-            OutlinedButton(
-                onClick = onRefresh,
-                shape = RoundedCornerShape(12.dp),
-                border = androidx.compose.foundation.BorderStroke(1.dp, BorderStrong)
-            ) {
+        OutlinedButton(
+            onClick = onAction,
+            shape = RoundedCornerShape(12.dp),
+            border = BorderStroke(1.dp, BorderStrong)
+        ) {
+            if (showRefreshIcon) {
                 Icon(
                     imageVector = Icons.Rounded.Refresh,
                     contentDescription = null,
@@ -377,19 +350,19 @@ fun EmptyStateView(
                     modifier = Modifier.size(18.dp)
                 )
                 Spacer(modifier = Modifier.size(8.dp))
-                Text(
-                    text = "Refresh",
-                    color = TextPrimary,
-                    style = MaterialTheme.typography.labelMedium
-                )
             }
+            Text(
+                text = actionLabel,
+                color = TextPrimary,
+                style = MaterialTheme.typography.labelMedium
+            )
         }
     }
 }
 
 private data class ErrorVisuals(
     val title: String,
-    val icon: androidx.compose.ui.graphics.vector.ImageVector,
-    val tint: androidx.compose.ui.graphics.Color,
-    val containerBg: androidx.compose.ui.graphics.Color
+    val icon: ImageVector,
+    val tint: Color,
+    val containerBg: Color
 )

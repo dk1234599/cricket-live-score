@@ -2,6 +2,7 @@ package com.cricketlivescore.ui.components
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,8 +17,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CalendarToday
+import androidx.compose.material.icons.rounded.Category
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.LocationOn
+import androidx.compose.material.icons.rounded.SportsCricket
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -37,25 +40,33 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.cricketlivescore.data.model.CricketMatch
+import com.cricketlivescore.data.model.DetailTab
 import com.cricketlivescore.data.model.InningScore
 import com.cricketlivescore.data.model.MatchLifecycle
 import com.cricketlivescore.ui.theme.BorderSubtle
 import com.cricketlivescore.ui.theme.LiveEmerald
 import com.cricketlivescore.ui.theme.LiveEmeraldBorder
 import com.cricketlivescore.ui.theme.LiveEmeraldContainer
+import com.cricketlivescore.ui.theme.ResultTeal
+import com.cricketlivescore.ui.theme.ResultTealContainer
 import com.cricketlivescore.ui.theme.ScoreDetailHeroStyle
 import com.cricketlivescore.ui.theme.ScoreMetaStyle
 import com.cricketlivescore.ui.theme.SurfaceElevated
+import com.cricketlivescore.ui.theme.SurfaceElevatedHigh
 import com.cricketlivescore.ui.theme.SurfaceSheet
 import com.cricketlivescore.ui.theme.TextMuted
 import com.cricketlivescore.ui.theme.TextPrimary
 import com.cricketlivescore.ui.theme.TextSecondary
 import com.cricketlivescore.ui.theme.TextWicketMuted
+import com.cricketlivescore.ui.theme.WomenPink
+import com.cricketlivescore.ui.theme.WomenPinkContainer
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MatchDetailSheet(
     match: CricketMatch,
+    selectedTab: DetailTab,
+    onSelectTab: (DetailTab) -> Unit,
     onDismiss: () -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -87,13 +98,27 @@ fun MatchDetailSheet(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
+                CategoryIconBadge(category = match.category)
                 FormatBadge(format = match.format, label = match.displayFormatLabel)
                 LifecycleBadge(lifecycle = match.lifecycle)
+                if (match.isWomen) {
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(5.dp))
+                            .background(WomenPinkContainer)
+                            .padding(horizontal = 6.dp, vertical = 3.dp)
+                    ) {
+                        Text(
+                            text = "WOMEN",
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                            color = WomenPink
+                        )
+                    }
+                }
             }
 
-            Spacer(modifier = Modifier.height(14.dp))
+            Spacer(modifier = Modifier.height(12.dp))
 
-            // Match title
             Text(
                 text = match.displayTitle,
                 style = MaterialTheme.typography.headlineSmall,
@@ -102,21 +127,56 @@ fun MatchDetailSheet(
 
             Spacer(modifier = Modifier.height(14.dp))
 
-            // Full status card
-            val statusBg = if (match.lifecycle == MatchLifecycle.LIVE) {
-                LiveEmeraldContainer
-            } else {
-                SurfaceElevated
+            // Scorecard | Info segmented tabs
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(SurfaceElevated)
+                    .border(1.dp, BorderSubtle, RoundedCornerShape(12.dp))
+                    .padding(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                DetailTab.entries.forEach { tab ->
+                    val selected = tab == selectedTab
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(9.dp))
+                            .background(if (selected) SurfaceElevatedHigh else SurfaceElevated)
+                            .clickable { onSelectTab(tab) }
+                            .padding(vertical = 10.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = tab.label.uppercase(),
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                letterSpacing = 0.7.sp
+                            ),
+                            color = if (selected) LiveEmerald else TextSecondary
+                        )
+                    }
+                }
             }
-            val statusBorder = if (match.lifecycle == MatchLifecycle.LIVE) {
-                LiveEmeraldBorder
-            } else {
-                BorderSubtle
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            // Full status banner
+            val statusBg = when (match.lifecycle) {
+                MatchLifecycle.LIVE -> LiveEmeraldContainer
+                MatchLifecycle.RESULT -> ResultTealContainer
+                MatchLifecycle.UPCOMING -> SurfaceElevated
             }
-            val statusColor = if (match.lifecycle == MatchLifecycle.LIVE) {
-                LiveEmerald
-            } else {
-                TextPrimary
+            val statusBorder = when (match.lifecycle) {
+                MatchLifecycle.LIVE -> LiveEmeraldBorder
+                MatchLifecycle.RESULT -> ResultTeal.copy(alpha = 0.35f)
+                MatchLifecycle.UPCOMING -> BorderSubtle
+            }
+            val statusColor = when (match.lifecycle) {
+                MatchLifecycle.LIVE -> LiveEmerald
+                MatchLifecycle.RESULT -> ResultTeal
+                MatchLifecycle.UPCOMING -> TextPrimary
             }
 
             Row(
@@ -139,95 +199,121 @@ fun MatchDetailSheet(
                 )
                 Text(
                     text = match.status,
-                    style = MaterialTheme.typography.bodyMedium.copy(
-                        fontWeight = FontWeight.Medium
-                    ),
+                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
                     color = statusColor
                 )
             }
 
-            Spacer(modifier = Modifier.height(22.dp))
+            Spacer(modifier = Modifier.height(20.dp))
 
-            // All innings section
-            Text(
-                text = "INNINGS SCORES",
-                style = MaterialTheme.typography.labelSmall,
-                color = TextMuted
-            )
-
-            Spacer(modifier = Modifier.height(10.dp))
-
-            if (match.innings.isEmpty()) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(SurfaceElevated)
-                        .border(1.dp, BorderSubtle, RoundedCornerShape(16.dp))
-                        .padding(20.dp),
-                    contentAlignment = Alignment.Center
-                ) {
+            when (selectedTab) {
+                DetailTab.SCORECARD -> {
                     Text(
-                        text = "No innings scores recorded yet.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = TextSecondary
+                        text = "INNINGS SCORES",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = TextMuted
                     )
-                }
-            } else {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    match.innings.forEach { inning ->
-                        DetailInningCard(inning = inning)
-                    }
-                }
-            }
+                    Spacer(modifier = Modifier.height(10.dp))
 
-            Spacer(modifier = Modifier.height(22.dp))
-
-            // Match info section
-            Text(
-                text = "MATCH DETAILS",
-                style = MaterialTheme.typography.labelSmall,
-                color = TextMuted
-            )
-
-            Spacer(modifier = Modifier.height(10.dp))
-
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(SurfaceElevated)
-                    .border(1.dp, BorderSubtle, RoundedCornerShape(16.dp))
-                    .padding(horizontal = 16.dp, vertical = 14.dp)
-            ) {
-                DetailInfoRow(
-                    icon = Icons.Rounded.LocationOn,
-                    label = "Venue",
-                    value = match.venue
-                )
-                Spacer(modifier = Modifier.height(12.dp))
-                HorizontalDivider(color = BorderSubtle, thickness = 1.dp)
-                Spacer(modifier = Modifier.height(12.dp))
-                DetailInfoRow(
-                    icon = Icons.Rounded.CalendarToday,
-                    label = "Date",
-                    value = if (match.date.isNotBlank() && match.displayDate != match.date) {
-                        "${match.displayDate} (${match.date})"
+                    if (match.innings.isEmpty()) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(SurfaceElevated)
+                                .border(1.dp, BorderSubtle, RoundedCornerShape(16.dp))
+                                .padding(20.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = "No innings scores recorded yet.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = TextSecondary
+                            )
+                        }
                     } else {
-                        match.displayDate
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            match.innings.forEach { inning ->
+                                DetailInningCard(inning = inning)
+                            }
+                        }
                     }
-                )
+                }
+
+                DetailTab.INFO -> {
+                    Text(
+                        text = "MATCH INFO",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = TextMuted
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(SurfaceElevated)
+                            .border(1.dp, BorderSubtle, RoundedCornerShape(16.dp))
+                            .padding(horizontal = 16.dp, vertical = 14.dp)
+                    ) {
+                        DetailInfoRow(
+                            icon = Icons.Rounded.SportsCricket,
+                            label = "Format",
+                            value = buildString {
+                                append(match.displayFormatLabel)
+                                if (match.isWomen) append(" • Women")
+                            }
+                        )
+                        DetailInfoDivider()
+                        DetailInfoRow(
+                            icon = Icons.Rounded.Category,
+                            label = "Category",
+                            value = match.category.label
+                        )
+                        DetailInfoDivider()
+                        DetailInfoRow(
+                            icon = Icons.Rounded.LocationOn,
+                            label = "Venue",
+                            value = match.venue
+                        )
+                        DetailInfoDivider()
+                        DetailInfoRow(
+                            icon = Icons.Rounded.CalendarToday,
+                            label = "Date",
+                            value = if (match.date.isNotBlank() && match.displayDate != match.date) {
+                                "${match.displayDate} (${match.date})"
+                            } else {
+                                match.displayDate
+                            }
+                        )
+                        if (!match.seriesName.isNullOrBlank()) {
+                            DetailInfoDivider()
+                            DetailInfoRow(
+                                icon = Icons.Rounded.Info,
+                                label = "Series",
+                                value = match.seriesName
+                            )
+                        }
+                    }
+                }
             }
 
             Spacer(modifier = Modifier.height(18.dp))
 
             Text(
-                text = "Pull to refresh or tap the refresh icon on the home screen for updates. Manual refresh keeps usage inside the free 100 calls/day quota.",
+                text = "Manual refresh only • Conserves free 100 calls/day quota.",
                 style = MaterialTheme.typography.bodySmall,
                 color = TextMuted
             )
         }
     }
+}
+
+@Composable
+private fun DetailInfoDivider() {
+    Spacer(modifier = Modifier.height(12.dp))
+    HorizontalDivider(color = BorderSubtle, thickness = 1.dp)
+    Spacer(modifier = Modifier.height(12.dp))
 }
 
 @Composable
@@ -280,7 +366,7 @@ private fun DetailInningCard(inning: InningScore) {
                         letterSpacing = (-0.4).sp
                     )
                 ) {
-                    append("/${inning.wickets}")
+                    append("-${inning.wickets}")
                 }
             },
             style = ScoreDetailHeroStyle,

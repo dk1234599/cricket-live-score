@@ -9,9 +9,18 @@ import androidx.compose.ui.unit.sp
 val ScoreHeroStyle = TextStyle(
     fontFamily = FontFamily.SansSerif,
     fontWeight = FontWeight.Bold,
-    fontSize = 32.sp,
-    lineHeight = 36.sp,
-    letterSpacing = (-0.8).sp,
+    fontSize = 24.sp,
+    lineHeight = 28.sp,
+    letterSpacing = (-0.5).sp,
+    fontFeatureSettings = "tnum"
+)
+
+val ScoreCardOversStyle = TextStyle(
+    fontFamily = FontFamily.SansSerif,
+    fontWeight = FontWeight.Medium,
+    fontSize = 13.sp,
+    lineHeight = 16.sp,
+    letterSpacing = 0.sp,
     fontFeatureSettings = "tnum"
 )
 
@@ -27,9 +36,9 @@ val ScoreDetailHeroStyle = TextStyle(
 val ScoreWicketStyle = TextStyle(
     fontFamily = FontFamily.SansSerif,
     fontWeight = FontWeight.SemiBold,
-    fontSize = 24.sp,
-    lineHeight = 30.sp,
-    letterSpacing = (-0.4).sp,
+    fontSize = 20.sp,
+    lineHeight = 24.sp,
+    letterSpacing = (-0.3).sp,
     fontFeatureSettings = "tnum"
 )
 
@@ -94,6 +103,6 @@ val CricketTypography = Typography(
         fontWeight = FontWeight.Bold,
         fontSize = 11.sp,
         lineHeight = 14.sp,
-        letterSpacing = 0.6.sp
+        letterSpacing = 0.5.sp
     )
 )

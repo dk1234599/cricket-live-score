@@ -2,27 +2,71 @@ package com.cricketlivescore.ui
 
 import com.cricketlivescore.data.api.ApiError
 import com.cricketlivescore.data.model.CricketMatch
-import com.cricketlivescore.data.model.MatchFilter
+import com.cricketlivescore.data.model.DetailTab
+import com.cricketlivescore.data.model.MainTab
+import com.cricketlivescore.data.model.MatchCategoryFilter
+import com.cricketlivescore.data.model.MatchesTab
 import com.cricketlivescore.data.model.QuotaInfo
+import com.cricketlivescore.data.model.filterAndSortMatchesForTab
+import com.cricketlivescore.data.model.sortMatchesSmartly
 
 data class CricketUiState(
     val matches: List<CricketMatch> = emptyList(),
-    val selectedFilter: MatchFilter = MatchFilter.ALL,
+    val activeMainTab: MainTab = MainTab.HOME,
+    val selectedMatchesTab: MatchesTab = MatchesTab.LIVE,
+    val selectedCategoryFilter: MatchCategoryFilter = MatchCategoryFilter.ALL,
     val selectedMatch: CricketMatch? = null,
+    val selectedDetailTab: DetailTab = DetailTab.SCORECARD,
     val isInitialLoading: Boolean = true,
     val isRefreshing: Boolean = false,
     val error: ApiError? = null,
     val quota: QuotaInfo? = null,
-    val lastUpdatedLabel: String? = null
+    val lastUpdatedLabel: String? = null,
+    val referenceTimeMillis: Long = System.currentTimeMillis()
 ) {
-    val filteredMatches: List<CricketMatch>
-        get() = matches.filter { selectedFilter.matches(it.format) }
-
-    val countsByFilter: Map<MatchFilter, Int>
-        get() = MatchFilter.entries.associateWith { filter ->
-            matches.count { filter.matches(it.format) }
-        }
-
     val hasData: Boolean
         get() = matches.isNotEmpty()
+
+    /** Smartly sorted full list for Home screen: active LIVE first, then UPCOMING, then RECENT. */
+    val smartSortedMatches: List<CricketMatch>
+        get() = sortMatchesSmartly(matches, referenceTimeMillis)
+
+    /** Top featured matches for the swipeable Home carousel (max 6). */
+    val featuredCarouselMatches: List<CricketMatch>
+        get() {
+            val activeLive = smartSortedMatches.filter { it.isActivelyLive(referenceTimeMillis) }
+            if (activeLive.isNotEmpty()) return activeLive.take(6)
+            return smartSortedMatches.take(5)
+        }
+
+    /** Matches shown inside the active Matches sub-tab and category chip filter. */
+    val matchesTabItems: List<CricketMatch>
+        get() = filterAndSortMatchesForTab(
+            matches = matches,
+            tab = selectedMatchesTab,
+            categoryFilter = selectedCategoryFilter,
+            nowMillis = referenceTimeMillis
+        )
+
+    /** Match counts per sub-tab (Live, Recent, Scheduled) ignoring the category chip. */
+    val countsByMatchesTab: Map<MatchesTab, Int>
+        get() = MatchesTab.entries.associateWith { tab ->
+            filterAndSortMatchesForTab(
+                matches = matches,
+                tab = tab,
+                categoryFilter = MatchCategoryFilter.ALL,
+                nowMillis = referenceTimeMillis
+            ).size
+        }
+
+    /** Match counts per category chip inside the currently selected Matches sub-tab. */
+    val countsByCategoryFilter: Map<MatchCategoryFilter, Int>
+        get() = MatchCategoryFilter.entries.associateWith { filter ->
+            filterAndSortMatchesForTab(
+                matches = matches,
+                tab = selectedMatchesTab,
+                categoryFilter = filter,
+                nowMillis = referenceTimeMillis
+            ).size
+        }
 }

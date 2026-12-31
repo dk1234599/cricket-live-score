@@ -3,12 +3,17 @@ package com.cricketlivescore
 import com.cricketlivescore.data.api.ApiError
 import com.cricketlivescore.data.api.ApiResult
 import com.cricketlivescore.data.model.CricketMatch
+import com.cricketlivescore.data.model.DetailTab
 import com.cricketlivescore.data.model.InningScore
-import com.cricketlivescore.data.model.MatchFilter
+import com.cricketlivescore.data.model.MainTab
+import com.cricketlivescore.data.model.MatchCategory
+import com.cricketlivescore.data.model.MatchCategoryFilter
 import com.cricketlivescore.data.model.MatchFormat
 import com.cricketlivescore.data.model.MatchLifecycle
 import com.cricketlivescore.data.model.MatchesResult
+import com.cricketlivescore.data.model.MatchesTab
 import com.cricketlivescore.data.model.QuotaInfo
+import com.cricketlivescore.data.model.parseMatchTimestampMillis
 import com.cricketlivescore.data.repository.CricketRepository
 import com.cricketlivescore.ui.CricketViewModel
 import kotlinx.coroutines.Dispatchers
@@ -31,6 +36,7 @@ import org.junit.Test
 class CricketViewModelTest {
 
     private val testDispatcher = StandardTestDispatcher()
+    private val fixedNow = parseMatchTimestampMillis("2026-12-31T17:00:00", "2026-12-31")
 
     @Before
     fun setUp() {
@@ -54,71 +60,110 @@ class CricketViewModelTest {
 
     private val sampleMatches = listOf(
         CricketMatch(
-            id = "t20-1",
-            name = "India vs Australia",
+            id = "t20-intl",
+            name = "India vs Australia, 2nd T20I",
             format = MatchFormat.T20I,
             rawMatchType = "t20",
             status = "Match in progress",
             venue = "Wankhede Stadium",
             date = "2026-12-31",
+            dateTimeGmt = "2026-12-31T14:00:00",
+            seriesName = "Australia Tour of India",
             teams = listOf("India", "Australia"),
+            teamShortCodes = emptyMap(),
             innings = listOf(InningScore(155, 4, 16.2, "India Inning 1")),
-            lifecycle = MatchLifecycle.LIVE
+            lifecycle = MatchLifecycle.LIVE,
+            category = MatchCategory.INTERNATIONAL,
+            isWomen = false
         ),
         CricketMatch(
-            id = "test-1",
-            name = "England vs South Africa",
-            format = MatchFormat.TEST,
-            rawMatchType = "test",
-            status = "Day 2: Tea",
-            venue = "Newlands",
+            id = "bbl-league",
+            name = "Adelaide Strikers vs Melbourne Stars, 17th Match",
+            format = MatchFormat.T20I,
+            rawMatchType = "t20",
+            status = "Stars won by 10 runs",
+            venue = "Adelaide Oval",
             date = "2026-12-30",
-            teams = listOf("England", "South Africa"),
-            innings = listOf(InningScore(312, 8, 92.0, "England Inning 1")),
-            lifecycle = MatchLifecycle.LIVE
+            dateTimeGmt = "2026-12-30T08:00:00",
+            seriesName = "Big Bash League",
+            teams = listOf("Adelaide Strikers", "Melbourne Stars"),
+            teamShortCodes = emptyMap(),
+            innings = listOf(InningScore(167, 5, 20.0, "Melbourne Stars Inning 1")),
+            lifecycle = MatchLifecycle.RESULT,
+            category = MatchCategory.LEAGUE,
+            isWomen = false
         ),
         CricketMatch(
-            id = "odi-1",
-            name = "New Zealand vs Pakistan",
+            id = "women-upcoming",
+            name = "India Women vs England Women, 1st ODI",
             format = MatchFormat.ODI,
             rawMatchType = "odi",
-            status = "New Zealand won by 5 wickets",
-            venue = "Eden Park",
-            date = "2026-12-29",
-            teams = listOf("New Zealand", "Pakistan"),
+            status = "Match starts at 09:00 GMT",
+            venue = "DY Patil Stadium",
+            date = "2027-01-02",
+            dateTimeGmt = "2027-01-02T09:00:00",
+            seriesName = "Women's ODI Series",
+            teams = listOf("India Women", "England Women"),
+            teamShortCodes = emptyMap(),
             innings = emptyList(),
-            lifecycle = MatchLifecycle.RESULT
+            lifecycle = MatchLifecycle.UPCOMING,
+            category = MatchCategory.INTERNATIONAL,
+            isWomen = true
         )
     )
 
     @Test
-    fun init_loadsOnceAndSupportsFiltering() = runTest {
+    fun init_loadsOnceAndSupportsTabsAndCategoryFilters() = runTest {
         val repo = FakeCricketRepository(
             ApiResult.Success(MatchesResult(sampleMatches, QuotaInfo(4, 100)))
         )
-        val viewModel = CricketViewModel(repo, timeFormatter = { "16:30" })
+        val viewModel = CricketViewModel(
+            repository = repo,
+            timeFormatter = { "16:30" },
+            clockMillis = { fixedNow }
+        )
         advanceUntilIdle()
 
         assertEquals(1, repo.callCount)
         assertFalse(viewModel.uiState.value.isInitialLoading)
-        assertEquals(3, viewModel.uiState.value.filteredMatches.size)
+        assertEquals(MainTab.HOME, viewModel.uiState.value.activeMainTab)
+        assertEquals(1, viewModel.uiState.value.featuredCarouselMatches.size)
+        assertEquals("t20-intl", viewModel.uiState.value.featuredCarouselMatches[0].id)
         assertEquals("16:30", viewModel.uiState.value.lastUpdatedLabel)
-        assertEquals(4, viewModel.uiState.value.quota?.hitsToday)
+        assertEquals(96, viewModel.uiState.value.quota?.remaining)
 
-        viewModel.selectFilter(MatchFilter.T20I)
-        assertEquals(1, viewModel.uiState.value.filteredMatches.size)
-        assertEquals("t20-1", viewModel.uiState.value.filteredMatches[0].id)
+        // Switch to Matches tab and test sub-tabs + category chips
+        viewModel.selectMainTab(MainTab.MATCHES)
+        assertEquals(MainTab.MATCHES, viewModel.uiState.value.activeMainTab)
+        assertEquals(listOf("t20-intl"), viewModel.uiState.value.matchesTabItems.map { it.id })
 
-        viewModel.selectFilter(MatchFilter.TEST)
-        assertEquals(1, viewModel.uiState.value.filteredMatches.size)
-        assertEquals("test-1", viewModel.uiState.value.filteredMatches[0].id)
+        viewModel.selectMatchesTab(MatchesTab.RECENT)
+        viewModel.selectCategoryFilter(MatchCategoryFilter.LEAGUES)
+        assertEquals(listOf("bbl-league"), viewModel.uiState.value.matchesTabItems.map { it.id })
 
-        viewModel.selectFilter(MatchFilter.ODI)
-        assertEquals(1, viewModel.uiState.value.filteredMatches.size)
-        assertEquals("odi-1", viewModel.uiState.value.filteredMatches[0].id)
+        viewModel.selectMatchesTab(MatchesTab.SCHEDULED)
+        viewModel.selectCategoryFilter(MatchCategoryFilter.WOMEN)
+        assertEquals(listOf("women-upcoming"), viewModel.uiState.value.matchesTabItems.map { it.id })
+    }
 
-        viewModel.selectFilter(MatchFilter.ALL)
-        assertEquals(3, viewModel.uiState.value.filteredMatches.size)
+    @Test
+    fun openMatch_setsRequestedDetailTabAndDismissClears() = runTest {
+        val repo = FakeCricketRepository(
+            ApiResult.Success(MatchesResult(sampleMatches, null))
+        )
+        val viewModel = CricketViewModel(repo, clockMillis = { fixedNow })
+        advanceUntilIdle()
+
+        assertNull(viewModel.uiState.value.selectedMatch)
+        viewModel.openMatch(sampleMatches[0], initialTab = DetailTab.INFO)
+        assertNotNull(viewModel.uiState.value.selectedMatch)
+        assertEquals(DetailTab.INFO, viewModel.uiState.value.selectedDetailTab)
+
+        viewModel.selectDetailTab(DetailTab.SCORECARD)
+        assertEquals(DetailTab.SCORECARD, viewModel.uiState.value.selectedDetailTab)
+
+        viewModel.dismissMatchSheet()
+        assertNull(viewModel.uiState.value.selectedMatch)
     }
 
     @Test
@@ -126,7 +171,7 @@ class CricketViewModelTest {
         val repo = FakeCricketRepository(
             ApiResult.Success(MatchesResult(sampleMatches, QuotaInfo(99, 100)))
         )
-        val viewModel = CricketViewModel(repo, timeFormatter = { "16:30" })
+        val viewModel = CricketViewModel(repo, timeFormatter = { "16:30" }, clockMillis = { fixedNow })
         advanceUntilIdle()
 
         repo.nextResult = ApiResult.Error(ApiError.QuotaExceeded("Daily quota reached"))
@@ -139,22 +184,5 @@ class CricketViewModelTest {
 
         viewModel.dismissErrorBanner()
         assertNull(viewModel.uiState.value.error)
-    }
-
-    @Test
-    fun selectMatch_opensAndClosesDetailSheetState() = runTest {
-        val repo = FakeCricketRepository(
-            ApiResult.Success(MatchesResult(sampleMatches, null))
-        )
-        val viewModel = CricketViewModel(repo)
-        advanceUntilIdle()
-
-        assertNull(viewModel.uiState.value.selectedMatch)
-        viewModel.selectMatch(sampleMatches[0])
-        assertNotNull(viewModel.uiState.value.selectedMatch)
-        assertEquals("t20-1", viewModel.uiState.value.selectedMatch?.id)
-
-        viewModel.selectMatch(null)
-        assertNull(viewModel.uiState.value.selectedMatch)
     }
 }

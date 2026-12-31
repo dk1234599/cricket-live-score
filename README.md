@@ -1,15 +1,21 @@
 # Cricket Live
 
-A clean, independent, ad-free native Android app built with **Kotlin** and **Jetpack Compose** for following live international cricket scores across **Test**, **ODI**, and **T20I** formats.
+A clean, independent, ad-free native Android app built with **Kotlin** and **Jetpack Compose** for following live cricket scores across international, domestic, franchise league, and women's competitions.
 
 ## Features
 
-- **OLED Dark Aesthetic**: True `#0B0D10` dark background with elevated `#161A22` match cards and crisp tabular score typography (`tnum`).
-- **Format Filters**: Instant filtering via top pill chips — **All**, **Test**, **ODI**, and **T20I**.
-- **Quota-Safe Manual Refresh**: Top bar refresh button + pull-to-refresh. Zero background polling so you stay safely within CricketData.org's free **100 calls/day** quota.
-- **Match Detail Sheet**: Tap any match card to view all innings scores (with overs & calculated run rate), venue, date, and full status.
+- **OLED Dark Aesthetic**: True `#0B0D10` dark background, elevated `#161A22` preview cards, and crisp bold tabular score typography (`tnum`).
+- **4-Tab Bottom Navigation**:
+  - **Home**: Horizontal swipeable featured/live match carousel with dot indicators, followed by a vertical list of matches.
+  - **Matches**: Sub-tabs (**Live**, **Recent**, **Scheduled**) with category filter chips (**All**, **International**, **Domestic**, **Leagues**, **Women**) and smart sorting (stale completed matches filtered out of Live; Recent newest-first; Scheduled soonest-first).
+  - **News**: Clean, minimal placeholder keeping the app distraction-free.
+  - **More**: Live API quota status, manual refresh button, theme/privacy details, and creator credit.
+- **Cricbuzz-Inspired Match Cards**:
+  - Header showing match/series line and category icon badge (Globe for International, Home for Domestic, Trophy for Leagues, `W` badge for Women).
+  - Two clean tabular team rows with circular tinted badges, short team codes (e.g., `IND`, `AUS`, `ADS`, `MLS`), and bold right-aligned scores with overs (e.g., `167-5 (20)`).
+  - Highlighted match status (emerald for live, teal for results) and direct **`SCORECARD`** / **`INFO`** action links.
+- **Quota-Safe Manual Refresh**: Top bar refresh button + pull-to-refresh. Zero auto-polling so usage stays safely within CricketData.org's free **100 hits/day** quota.
 - **Privacy First**: Zero ads, zero analytics, zero tracking — requests only the `android.permission.INTERNET` permission.
-- **Clear UI States**: Loading skeleton cards, contextual empty states, and actionable error states for missing API keys, network issues, non-`success` API responses, and daily quota limits.
 
 ## API Configuration
 
@@ -19,14 +25,13 @@ This app uses [CricketData.org (CricAPI v1)](https://cricketdata.org/):
 GET https://api.cricapi.com/v1/currentMatches?apikey={KEY}&offset=0
 ```
 
-No API key is hardcoded in the repository. It is injected at build time into `BuildConfig.CRICKET_API_KEY` from the `CRICKET_API_KEY` environment variable.
+No API key is hardcoded in the repository. It is injected at build time into `BuildConfig.CRICKET_API_KEY` from the `CRICKET_API_KEY` environment variable (`secrets.CRICKET_API_KEY` in GitHub Actions).
 
 ### Cloud APK Build (GitHub Actions)
 
-1. Open your repository **Settings → Secrets and variables → Actions**.
-2. Create a new repository secret named `CRICKET_API_KEY` with your CricAPI key.
-3. Push to `main` (or trigger **Actions → Build Debug APK → Run workflow**).
-4. Download the compiled **`CricketLiveScore-APK`** artifact (`app-debug.apk`).
+1. Open **Settings → Secrets and variables → Actions** and add a repository secret named `CRICKET_API_KEY`.
+2. Push to `main` (or trigger **Actions → Build Debug APK → Run workflow**).
+3. Download the **`CricketLiveScore-APK`** artifact (`app-debug.apk`).
 
 ### Local Build
 
@@ -35,4 +40,6 @@ export CRICKET_API_KEY="your_cricapi_key_here"
 ./gradlew testDebugUnitTest assembleDebug
 ```
 
-The debug APK is generated at `app/build/outputs/apk/debug/app-debug.apk`.
+---
+
+*Thought and designed by Dharam Karhana*

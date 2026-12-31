@@ -1,0 +1,328 @@
+package com.cricketlivescore.ui.screens
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.DarkMode
+import androidx.compose.material.icons.rounded.DataUsage
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Key
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.cricketlivescore.BuildConfig
+import com.cricketlivescore.ui.CricketUiState
+import com.cricketlivescore.ui.theme.BorderSubtle
+import com.cricketlivescore.ui.theme.LiveEmerald
+import com.cricketlivescore.ui.theme.OledBackground
+import com.cricketlivescore.ui.theme.QuotaAmber
+import com.cricketlivescore.ui.theme.SurfaceElevated
+import com.cricketlivescore.ui.theme.SurfaceElevatedHigh
+import com.cricketlivescore.ui.theme.TextMuted
+import com.cricketlivescore.ui.theme.TextPrimary
+import com.cricketlivescore.ui.theme.TextSecondary
+
+@Composable
+fun MoreScreen(
+    uiState: CricketUiState,
+    onRefresh: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val isBusy = uiState.isInitialLoading || uiState.isRefreshing
+    val hasApiKey = BuildConfig.CRICKET_API_KEY.isNotBlank()
+
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        // API Quota & Sync Status Card
+        Text(
+            text = "API & REFRESH",
+            style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.9.sp),
+            color = TextMuted,
+            modifier = Modifier.padding(horizontal = 4.dp)
+        )
+
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(18.dp))
+                .background(SurfaceElevated)
+                .border(1.dp, BorderSubtle, RoundedCornerShape(18.dp))
+                .padding(18.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.DataUsage,
+                    contentDescription = null,
+                    tint = LiveEmerald,
+                    modifier = Modifier.size(20.dp)
+                )
+                Text(
+                    text = "CricketData.org Quota Status",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = TextPrimary
+                )
+            }
+
+            Spacer(modifier = Modifier.height(14.dp))
+
+            val quota = uiState.quota
+            if (quota != null) {
+                val barColor = if (quota.usageFraction >= 0.85f) QuotaAmber else LiveEmerald
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.Bottom
+                ) {
+                    Text(
+                        text = "${quota.hitsToday} / ${quota.hitsLimit}",
+                        style = MaterialTheme.typography.headlineSmall.copy(
+                            fontFeatureSettings = "tnum"
+                        ),
+                        color = TextPrimary
+                    )
+                    Text(
+                        text = "${quota.remaining} calls left today",
+                        style = MaterialTheme.typography.bodySmall.copy(
+                            fontFeatureSettings = "tnum"
+                        ),
+                        color = barColor
+                    )
+                }
+                Spacer(modifier = Modifier.height(10.dp))
+                LinearProgressIndicator(
+                    progress = { quota.usageFraction },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(6.dp)
+                        .clip(RoundedCornerShape(999.dp)),
+                    color = barColor,
+                    trackColor = SurfaceElevatedHigh,
+                    strokeCap = StrokeCap.Round
+                )
+            } else {
+                Text(
+                    text = "Free tier: 100 hits/day. Refresh once to display live quota stats returned by CricAPI.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = TextSecondary
+                )
+            }
+
+            Spacer(modifier = Modifier.height(14.dp))
+            HorizontalDivider(color = BorderSubtle, thickness = 0.75.dp)
+            Spacer(modifier = Modifier.height(12.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Last updated",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = TextMuted
+                )
+                Text(
+                    text = uiState.lastUpdatedLabel ?: "Not yet synced",
+                    style = MaterialTheme.typography.bodySmall.copy(
+                        fontFeatureSettings = "tnum",
+                        fontWeight = FontWeight.Medium
+                    ),
+                    color = TextPrimary
+                )
+            }
+            Spacer(modifier = Modifier.height(6.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Build API key",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = TextMuted
+                )
+                Text(
+                    text = if (hasApiKey) "Configured" else "Missing (CRICKET_API_KEY)",
+                    style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
+                    color = if (hasApiKey) LiveEmerald else QuotaAmber
+                )
+            }
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            Button(
+                onClick = onRefresh,
+                enabled = !isBusy,
+                shape = RoundedCornerShape(12.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = LiveEmerald,
+                    contentColor = OledBackground,
+                    disabledContainerColor = SurfaceElevatedHigh,
+                    disabledContentColor = TextMuted
+                ),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                if (isBusy) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(16.dp),
+                        strokeWidth = 2.dp,
+                        color = LiveEmerald
+                    )
+                } else {
+                    Icon(
+                        imageVector = Icons.Rounded.Refresh,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+                Spacer(modifier = Modifier.size(8.dp))
+                Text(
+                    text = if (isBusy) "Refreshing…" else "Manual Refresh Now",
+                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold)
+                )
+            }
+
+            Spacer(modifier = Modifier.height(8.dp))
+            Text(
+                text = "Auto-refresh is disabled to protect your free 100 calls/day limit.",
+                style = MaterialTheme.typography.bodySmall,
+                color = TextMuted,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+
+        // Theme & Privacy Info
+        Text(
+            text = "ABOUT",
+            style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.9.sp),
+            color = TextMuted,
+            modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
+        )
+
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(18.dp))
+                .background(SurfaceElevated)
+                .border(1.dp, BorderSubtle, RoundedCornerShape(18.dp))
+                .padding(horizontal = 16.dp, vertical = 6.dp)
+        ) {
+            MoreInfoRow(
+                icon = Icons.Rounded.DarkMode,
+                title = "Theme",
+                value = "OLED Dark (#0B0D10)"
+            )
+            HorizontalDivider(color = BorderSubtle, thickness = 0.75.dp)
+            MoreInfoRow(
+                icon = Icons.Rounded.Shield,
+                title = "Privacy",
+                value = "Zero ads • Zero analytics • INTERNET only"
+            )
+            HorizontalDivider(color = BorderSubtle, thickness = 0.75.dp)
+            MoreInfoRow(
+                icon = Icons.Rounded.Key,
+                title = "Data Source",
+                value = "CricketData.org (CricAPI v1)"
+            )
+            HorizontalDivider(color = BorderSubtle, thickness = 0.75.dp)
+            MoreInfoRow(
+                icon = Icons.Rounded.Info,
+                title = "Version",
+                value = "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})"
+            )
+        }
+
+        // Clean creator credit footer
+        Spacer(modifier = Modifier.height(6.dp))
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 12.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = "Thought and designed by Dharam Karhana",
+                style = MaterialTheme.typography.bodySmall.copy(
+                    fontWeight = FontWeight.Medium,
+                    letterSpacing = 0.2.sp
+                ),
+                color = TextMuted,
+                textAlign = TextAlign.Center
+            )
+        }
+    }
+}
+
+@Composable
+private fun MoreInfoRow(
+    icon: ImageVector,
+    title: String,
+    value: String
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = TextMuted,
+            modifier = Modifier.size(20.dp)
+        )
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleSmall,
+                color = TextPrimary
+            )
+            Spacer(modifier = Modifier.height(2.dp))
+            Text(
+                text = value,
+                style = MaterialTheme.typography.bodySmall,
+                color = TextSecondary
+            )
+        }
+    }
+}

@@ -20,7 +20,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.cricketlivescore.data.model.MatchFilter
+import com.cricketlivescore.data.model.MatchCategoryFilter
 import com.cricketlivescore.ui.theme.BorderSubtle
 import com.cricketlivescore.ui.theme.LiveEmerald
 import com.cricketlivescore.ui.theme.LiveEmeraldBorder
@@ -30,11 +30,11 @@ import com.cricketlivescore.ui.theme.TextMuted
 import com.cricketlivescore.ui.theme.TextSecondary
 
 @Composable
-fun FormatFilterRow(
-    selectedFilter: MatchFilter,
-    counts: Map<MatchFilter, Int>,
+fun CategoryFilterRow(
+    selectedFilter: MatchCategoryFilter,
+    counts: Map<MatchCategoryFilter, Int>,
     showCounts: Boolean,
-    onSelectFilter: (MatchFilter) -> Unit,
+    onSelectFilter: (MatchCategoryFilter) -> Unit,
     modifier: Modifier = Modifier
 ) {
     Row(
@@ -45,7 +45,7 @@ fun FormatFilterRow(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        MatchFilter.entries.forEach { filter ->
+        MatchCategoryFilter.entries.forEach { filter ->
             val selected = filter == selectedFilter
             val count = counts[filter] ?: 0
             val shape = RoundedCornerShape(999.dp)
@@ -60,7 +60,7 @@ fun FormatFilterRow(
                     .background(backgroundColor)
                     .border(width = 1.dp, color = borderColor, shape = shape)
                     .clickable { onSelectFilter(filter) }
-                    .padding(horizontal = 16.dp, vertical = 9.dp),
+                    .padding(horizontal = 14.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {

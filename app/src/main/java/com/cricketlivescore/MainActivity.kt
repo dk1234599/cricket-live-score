@@ -42,10 +42,13 @@ class MainActivity : ComponentActivity() {
 
                 LiveScoresScreen(
                     uiState = uiState,
-                    onSelectFilter = viewModel::selectFilter,
+                    onSelectMainTab = viewModel::selectMainTab,
+                    onSelectMatchesTab = viewModel::selectMatchesTab,
+                    onSelectCategoryFilter = viewModel::selectCategoryFilter,
                     onRefresh = { viewModel.refresh(isUserInitiated = true) },
-                    onMatchClick = viewModel::selectMatch,
-                    onDismissSheet = { viewModel.selectMatch(null) },
+                    onOpenMatch = viewModel::openMatch,
+                    onSelectDetailTab = viewModel::selectDetailTab,
+                    onDismissSheet = viewModel::dismissMatchSheet,
                     onDismissErrorBanner = viewModel::dismissErrorBanner
                 )
             }
