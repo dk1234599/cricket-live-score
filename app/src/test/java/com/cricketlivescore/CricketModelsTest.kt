@@ -291,4 +291,82 @@ class CricketModelsTest {
         assertTrue(isQuotaExceededMessage("Daily quota reached"))
         assertFalse(isQuotaExceededMessage("Invalid API Key"))
     }
+
+    @Test
+    fun formatIconType_detectsDayNightPinkBallTestOdiAndT20() {
+        val dayTest = MatchDto(
+            id = "t-day", name = "India vs Australia, 4th Test", matchType = "test", venue = "MCG"
+        ).toDomain()
+        assertEquals(com.cricketlivescore.data.model.FormatIconType.TEST_DAY, dayTest.formatIconType)
+
+        val pinkBallTest = MatchDto(
+            id = "t-dn", name = "Australia vs India, 2nd Test (Day/Night)", matchType = "test", venue = "Adelaide Oval"
+        ).toDomain()
+        assertEquals(com.cricketlivescore.data.model.FormatIconType.TEST_DAY_NIGHT, pinkBallTest.formatIconType)
+
+        val pinkKeyword = MatchDto(
+            id = "t-pink", name = "England vs SA, 1st Test", matchType = "test", status = "Pink ball test under lights"
+        ).toDomain()
+        assertEquals(com.cricketlivescore.data.model.FormatIconType.TEST_DAY_NIGHT, pinkKeyword.formatIconType)
+
+        val odi = MatchDto(id = "o1", name = "SLW vs AUSW, 1st ODI", matchType = "odi").toDomain()
+        assertEquals(com.cricketlivescore.data.model.FormatIconType.ODI, odi.formatIconType)
+
+        val t20 = MatchDto(id = "t20", name = "Adelaide Strikers vs Melbourne Stars", matchType = "t20").toDomain()
+        assertEquals(com.cricketlivescore.data.model.FormatIconType.T20_BAT_BALL, t20.formatIconType)
+    }
+
+    @Test
+    fun strictTerminalAnd48HourRules_moveFinishedAndOldMatchesToRecent() {
+        val now = parseMatchTimestampMillis("2026-12-31T17:00:00", "2026-12-31")
+
+        val terminalStatuses = listOf(
+            "India won by 6 wickets",
+            "Match drawn",
+            "Match tied",
+            "Match abandoned due to rain",
+            "No result",
+            "Match complete",
+            "Match finished"
+        )
+        terminalStatuses.forEach { st ->
+            assertTrue("Expected terminal for: $st", com.cricketlivescore.data.model.hasTerminalResultStatus(st))
+            assertEquals(
+                MatchLifecycle.RESULT,
+                inferLifecycle(matchStarted = true, matchEnded = false, status = st, hasScores = true)
+            )
+        }
+
+        val olderThan48hNoCue = MatchDto(
+            id = "stale-48h",
+            name = "Old Fixture",
+            matchType = "odi",
+            status = "Toss delayed",
+            date = "2026-12-28",
+            dateTimeGMT = "2026-12-28T10:00:00",
+            matchStarted = true,
+            matchEnded = false
+        ).toDomain(nowMillis = now)
+        assertEquals(MatchLifecycle.RESULT, olderThan48hNoCue.lifecycle)
+        assertFalse(olderThan48hNoCue.isActivelyLive(now))
+    }
+
+    @Test
+    fun parseCricScoreHelpers_parseTeamBracketCodeAndScores() {
+        val (name, code) = com.cricketlivescore.data.model.parseCricScoreTeamAndCode("Adelaide Strikers [ADS]")
+        assertEquals("Adelaide Strikers", name)
+        assertEquals("ADS", code)
+
+        val innings = com.cricketlivescore.data.model.parseCricScoreInnings("Adelaide Strikers", "167-5 (20)")
+        assertEquals(1, innings.size)
+        assertEquals(167, innings[0].runs)
+        assertEquals(5, innings[0].wickets)
+        assertEquals(20.0, innings[0].overs, 0.001)
+
+        val twoInnings = com.cricketlivescore.data.model.parseCricScoreInnings("India", "320/10 & 166-4 (44.3)")
+        assertEquals(2, twoInnings.size)
+        assertEquals(320, twoInnings[0].runs)
+        assertEquals(166, twoInnings[1].runs)
+        assertEquals(44.3, twoInnings[1].overs, 0.001)
+    }
 }

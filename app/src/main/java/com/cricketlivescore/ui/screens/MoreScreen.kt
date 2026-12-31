@@ -2,6 +2,7 @@ package com.cricketlivescore.ui.screens
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,11 +14,14 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.DataUsage
+import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.Refresh
@@ -41,9 +45,12 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.cricketlivescore.BuildConfig
+import com.cricketlivescore.data.model.DataSourceServer
 import com.cricketlivescore.ui.CricketUiState
 import com.cricketlivescore.ui.theme.BorderSubtle
 import com.cricketlivescore.ui.theme.LiveEmerald
+import com.cricketlivescore.ui.theme.LiveEmeraldBorder
+import com.cricketlivescore.ui.theme.LiveEmeraldContainer
 import com.cricketlivescore.ui.theme.OledBackground
 import com.cricketlivescore.ui.theme.QuotaAmber
 import com.cricketlivescore.ui.theme.SurfaceElevated
@@ -55,6 +62,7 @@ import com.cricketlivescore.ui.theme.TextSecondary
 @Composable
 fun MoreScreen(
     uiState: CricketUiState,
+    onSelectServer: (DataSourceServer) -> Unit,
     onRefresh: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -68,6 +76,94 @@ fun MoreScreen(
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
+        // Server / Source Selector
+        Text(
+            text = "DATA SOURCE SERVER",
+            style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.9.sp),
+            color = TextMuted,
+            modifier = Modifier.padding(horizontal = 4.dp)
+        )
+
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(18.dp))
+                .background(SurfaceElevated)
+                .border(1.dp, BorderSubtle, RoundedCornerShape(18.dp))
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Dns,
+                    contentDescription = null,
+                    tint = LiveEmerald,
+                    modifier = Modifier.size(18.dp)
+                )
+                Text(
+                    text = uiState.activeSourceLabel?.let { active ->
+                        if (uiState.dataFromCache) "Active: $active (cached)" else "Active: $active"
+                    } ?: "Choose match endpoint",
+                    style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
+                    color = TextSecondary
+                )
+            }
+
+            DataSourceServer.entries.forEach { server ->
+                val selected = server == uiState.selectedServer
+                val shape = RoundedCornerShape(12.dp)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(shape)
+                        .background(if (selected) LiveEmeraldContainer else SurfaceElevatedHigh.copy(alpha = 0.5f))
+                        .border(
+                            width = 1.dp,
+                            color = if (selected) LiveEmeraldBorder else BorderSubtle,
+                            shape = shape
+                        )
+                        .clickable { onSelectServer(server) }
+                        .padding(horizontal = 14.dp, vertical = 11.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = server.label,
+                            style = MaterialTheme.typography.titleSmall.copy(
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                            ),
+                            color = if (selected) LiveEmerald else TextPrimary
+                        )
+                        Text(
+                            text = server.subtitle,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = TextSecondary
+                        )
+                    }
+                    if (selected) {
+                        Icon(
+                            imageVector = Icons.Rounded.CheckCircle,
+                            contentDescription = "Selected server",
+                            tint = LiveEmerald,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    } else {
+                        Box(
+                            modifier = Modifier
+                                .size(16.dp)
+                                .clip(CircleShape)
+                                .border(1.5.dp, BorderSubtle, CircleShape)
+                        )
+                    }
+                }
+            }
+        }
+
         // API Quota & Sync Status Card
         Text(
             text = "API & REFRESH",
@@ -222,7 +318,7 @@ fun MoreScreen(
 
             Spacer(modifier = Modifier.height(8.dp))
             Text(
-                text = "Auto-refresh is disabled to protect your free 100 calls/day limit.",
+                text = "Results cached 3 min in memory. Auto-refresh is disabled to protect your 100 calls/day limit.",
                 style = MaterialTheme.typography.bodySmall,
                 color = TextMuted,
                 textAlign = TextAlign.Center,
@@ -260,8 +356,8 @@ fun MoreScreen(
             HorizontalDivider(color = BorderSubtle, thickness = 0.75.dp)
             MoreInfoRow(
                 icon = Icons.Rounded.Key,
-                title = "Data Source",
-                value = "CricketData.org (CricAPI v1)"
+                title = "Data Sources",
+                value = "CricAPI v1 • Google News & ESPNcricinfo RSS"
             )
             HorizontalDivider(color = BorderSubtle, thickness = 0.75.dp)
             MoreInfoRow(
@@ -271,7 +367,6 @@ fun MoreScreen(
             )
         }
 
-        // Clean creator credit footer
         Spacer(modifier = Modifier.height(6.dp))
         Box(
             modifier = Modifier

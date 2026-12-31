@@ -1,6 +1,8 @@
 package com.cricketlivescore.data.api
 
+import com.cricketlivescore.data.model.CricScoreResponse
 import com.cricketlivescore.data.model.CricketApiResponse
+import com.cricketlivescore.data.model.CricketMatch
 import com.cricketlivescore.data.model.MatchesResult
 import com.cricketlivescore.data.model.QuotaInfo
 import com.cricketlivescore.data.model.isQuotaExceededMessage
@@ -37,9 +39,147 @@ class CricketApiClient(
     private val apiKey: String,
     private val baseUrl: HttpUrl = DEFAULT_BASE_URL.toHttpUrl(),
     private val httpClient: OkHttpClient = defaultOkHttpClient(),
-    private val json: Json = defaultJson()
+    private val json: Json = defaultJson(),
+    private val clockMillis: () -> Long = { System.currentTimeMillis() }
 ) {
+    /**
+     * Fetches a single page of `/v1/currentMatches`.
+     */
     suspend fun fetchCurrentMatches(offset: Int = 0): ApiResult<MatchesResult> =
+        when (val page = fetchCurrentMatchesPage(offset)) {
+            is ApiResult.Success -> ApiResult.Success(
+                MatchesResult(
+                    matches = sortMatchesSmartly(page.value.matches, clockMillis()),
+                    quota = page.value.quota,
+                    activeSourceLabel = "Primary (currentMatches)"
+                )
+            )
+            is ApiResult.Error -> page
+        }
+
+    /**
+     * Fetches `/v1/currentMatches` across up to [maxPages] pages so active leagues (e.g. Big Bash)
+     * beyond page 1 are captured while keeping free-tier quota consumption bounded.
+     */
+    suspend fun fetchCurrentMatchesPaginated(maxPages: Int = 2): ApiResult<MatchesResult> {
+        val collected = LinkedHashMap<String, CricketMatch>()
+        var offset = 0
+        var latestQuota: QuotaInfo? = null
+        var pagesFetched = 0
+
+        while (pagesFetched < maxPages) {
+            when (val pageResult = fetchCurrentMatchesPage(offset)) {
+                is ApiResult.Error -> {
+                    // Return whatever we already collected if a later page fails
+                    if (collected.isNotEmpty()) break
+                    return pageResult
+                }
+                is ApiResult.Success -> {
+                    val page = pageResult.value
+                    pagesFetched++
+                    if (page.quota != null) latestQuota = page.quota
+                    val before = collected.size
+                    page.matches.forEach { collected[it.id] = it }
+
+                    val fetchedCount = page.matches.size
+                    val totalRows = page.totalRows
+                    val hasMore = fetchedCount > 0 &&
+                        totalRows != null &&
+                        (offset + fetchedCount) < totalRows &&
+                        collected.size > before
+
+                    if (!hasMore || latestQuota?.isExhausted == true) break
+                    offset += fetchedCount
+                }
+            }
+        }
+
+        val label = if (pagesFetched > 1) {
+            "Primary (currentMatches, $pagesFetched pages)"
+        } else {
+            "Primary (currentMatches)"
+        }
+        return ApiResult.Success(
+            MatchesResult(
+                matches = sortMatchesSmartly(collected.values.toList(), clockMillis()),
+                quota = latestQuota,
+                activeSourceLabel = label
+            )
+        )
+    }
+
+    /**
+     * Fetches backup live/recent/upcoming matches from `/v1/cricScore` (often includes BBL & active series).
+     */
+    suspend fun fetchCricScore(): ApiResult<MatchesResult> = withContext(Dispatchers.IO) {
+        val cleanKey = apiKey.trim()
+        if (cleanKey.isEmpty()) {
+            return@withContext ApiResult.Error(ApiError.MissingApiKey)
+        }
+
+        val url = baseUrl.newBuilder()
+            .addPathSegments("v1/cricScore")
+            .addQueryParameter("apikey", cleanKey)
+            .build()
+
+        val request = Request.Builder()
+            .url(url)
+            .get()
+            .header("Accept", "application/json")
+            .build()
+
+        try {
+            httpClient.newCall(request).execute().use { response ->
+                val body = response.body?.string().orEmpty()
+                val httpError = checkHttpFailure(response.code, response.isSuccessful, body)
+                if (httpError != null) return@withContext ApiResult.Error(httpError)
+
+                val parsed = try {
+                    json.decodeFromString<CricScoreResponse>(body)
+                } catch (_: SerializationException) {
+                    return@withContext ApiResult.Error(
+                        ApiError.ParseError("Unable to read score data from cricScore response.")
+                    )
+                }
+
+                val quota = parsed.info?.let { info ->
+                    val today = info.hitsToday
+                    val limit = info.hitsLimit
+                    if (today != null && limit != null) QuotaInfo(today, limit) else null
+                }
+
+                if (!parsed.status.equals("success", ignoreCase = true)) {
+                    return@withContext ApiResult.Error(
+                        buildStatusError(parsed.status, parsed.reason, quota)
+                    )
+                }
+
+                val now = clockMillis()
+                val matches = parsed.data.orEmpty().map { it.toDomain(now) }
+                ApiResult.Success(
+                    MatchesResult(
+                        matches = sortMatchesSmartly(matches, now),
+                        quota = quota,
+                        activeSourceLabel = "Backup (cricScore)"
+                    )
+                )
+            }
+        } catch (_: IOException) {
+            ApiResult.Error(
+                ApiError.NetworkError(
+                    "Unable to reach CricketData.org backup server. Check your internet connection."
+                )
+            )
+        }
+    }
+
+    private data class PageData(
+        val matches: List<CricketMatch>,
+        val quota: QuotaInfo?,
+        val totalRows: Int?
+    )
+
+    private suspend fun fetchCurrentMatchesPage(offset: Int): ApiResult<PageData> =
         withContext(Dispatchers.IO) {
             val cleanKey = apiKey.trim()
             if (cleanKey.isEmpty()) {
@@ -61,33 +201,12 @@ class CricketApiClient(
             try {
                 httpClient.newCall(request).execute().use { response ->
                     val body = response.body?.string().orEmpty()
-
-                    if (response.code == 429) {
-                        return@withContext ApiResult.Error(
-                            ApiError.QuotaExceeded(
-                                "Daily free API quota reached (100 calls/day). Try again after reset."
-                            )
-                        )
-                    }
-
-                    if (!response.isSuccessful) {
-                        val parsedReason = runCatching {
-                            json.decodeFromString<CricketApiResponse>(body).reason
-                        }.getOrNull()?.takeIf { it.isNotBlank() }
-
-                        val errorMessage = parsedReason
-                            ?: "Server returned HTTP ${response.code}."
-
-                        return@withContext if (isQuotaExceededMessage(errorMessage)) {
-                            ApiResult.Error(ApiError.QuotaExceeded(errorMessage))
-                        } else {
-                            ApiResult.Error(ApiError.NetworkError(errorMessage))
-                        }
-                    }
+                    val httpError = checkHttpFailure(response.code, response.isSuccessful, body)
+                    if (httpError != null) return@withContext ApiResult.Error(httpError)
 
                     val parsed = try {
                         json.decodeFromString<CricketApiResponse>(body)
-                    } catch (e: SerializationException) {
+                    } catch (_: SerializationException) {
                         return@withContext ApiResult.Error(
                             ApiError.ParseError("Unable to read score data from the API response.")
                         )
@@ -100,36 +219,22 @@ class CricketApiClient(
                     }
 
                     if (!parsed.status.equals("success", ignoreCase = true)) {
-                        val reason = parsed.reason?.trim().orEmpty()
-                        val isQuota = isQuotaExceededMessage(reason) || (quota?.isExhausted == true)
-                        return@withContext if (isQuota) {
-                            ApiResult.Error(
-                                ApiError.QuotaExceeded(
-                                    reason.ifBlank {
-                                        "Daily API quota exhausted (${quota?.displayText ?: "100/day limit"})."
-                                    }
-                                )
-                            )
-                        } else {
-                            ApiResult.Error(
-                                ApiError.ApiFailure(
-                                    reason.ifBlank {
-                                        "API returned status \"${parsed.status.ifBlank { "unknown" }}\"."
-                                    }
-                                )
-                            )
-                        }
+                        return@withContext ApiResult.Error(
+                            buildStatusError(parsed.status, parsed.reason, quota)
+                        )
                     }
 
-                    val matches = sortMatchesSmartly(
-                        parsed.data
-                            .orEmpty()
-                            .map { it.toDomain() }
+                    val now = clockMillis()
+                    val matches = parsed.data.orEmpty().map { it.toDomain(now) }
+                    ApiResult.Success(
+                        PageData(
+                            matches = matches,
+                            quota = quota,
+                            totalRows = parsed.info?.totalRows
+                        )
                     )
-
-                    ApiResult.Success(MatchesResult(matches = matches, quota = quota))
                 }
-            } catch (e: IOException) {
+            } catch (_: IOException) {
                 ApiResult.Error(
                     ApiError.NetworkError(
                         "Unable to reach CricketData.org. Check your internet connection and pull to retry."
@@ -137,6 +242,45 @@ class CricketApiClient(
                 )
             }
         }
+
+    private fun checkHttpFailure(code: Int, isSuccessful: Boolean, body: String): ApiError? {
+        if (code == 429) {
+            return ApiError.QuotaExceeded(
+                "Daily free API quota reached (100 calls/day). Try again after reset."
+            )
+        }
+        if (!isSuccessful) {
+            val parsedReason = runCatching {
+                json.decodeFromString<CricketApiResponse>(body).reason
+            }.getOrNull()?.takeIf { it.isNotBlank() }
+
+            val errorMessage = parsedReason ?: "Server returned HTTP $code."
+            return if (isQuotaExceededMessage(errorMessage)) {
+                ApiError.QuotaExceeded(errorMessage)
+            } else {
+                ApiError.NetworkError(errorMessage)
+            }
+        }
+        return null
+    }
+
+    private fun buildStatusError(status: String, reason: String?, quota: QuotaInfo?): ApiError {
+        val cleanReason = reason?.trim().orEmpty()
+        val isQuota = isQuotaExceededMessage(cleanReason) || (quota?.isExhausted == true)
+        return if (isQuota) {
+            ApiError.QuotaExceeded(
+                cleanReason.ifBlank {
+                    "Daily API quota exhausted (${quota?.displayText ?: "100/day limit"})."
+                }
+            )
+        } else {
+            ApiError.ApiFailure(
+                cleanReason.ifBlank {
+                    "API returned status \"${status.ifBlank { "unknown" }}\"."
+                }
+            )
+        }
+    }
 
     companion object {
         const val DEFAULT_BASE_URL = "https://api.cricapi.com/"

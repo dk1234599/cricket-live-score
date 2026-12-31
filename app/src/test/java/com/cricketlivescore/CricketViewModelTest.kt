@@ -52,7 +52,10 @@ class CricketViewModelTest {
         var nextResult: ApiResult<MatchesResult>
     ) : CricketRepository {
         var callCount = 0
-        override suspend fun getCurrentMatches(): ApiResult<MatchesResult> {
+        override suspend fun getCurrentMatches(
+            server: com.cricketlivescore.data.model.DataSourceServer,
+            forceRefresh: Boolean
+        ): ApiResult<MatchesResult> {
             callCount++
             return nextResult
         }

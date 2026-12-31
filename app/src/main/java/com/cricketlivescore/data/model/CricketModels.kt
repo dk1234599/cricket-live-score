@@ -16,10 +16,34 @@ data class CricketApiResponse(
 )
 
 @Serializable
+data class CricScoreResponse(
+    val status: String = "",
+    val data: List<CricScoreDto>? = null,
+    val reason: String? = null,
+    val info: ApiInfoDto? = null
+)
+
+@Serializable
+data class CricScoreDto(
+    val id: String = "",
+    val dateTimeGMT: String? = null,
+    val matchType: String = "",
+    val status: String = "",
+    val ms: String? = null,
+    val t1: String = "",
+    val t2: String = "",
+    val t1s: String? = null,
+    val t2s: String? = null,
+    val series: String? = null,
+    val venue: String? = null
+)
+
+@Serializable
 data class ApiInfoDto(
     val hitsToday: Int? = null,
     val hitsLimit: Int? = null,
-    val totalRows: Int? = null
+    val totalRows: Int? = null,
+    val offsetRows: Int? = null
 )
 
 @Serializable
@@ -70,6 +94,19 @@ enum class MatchFormat(val badgeLabel: String) {
             }
         }
     }
+}
+
+enum class FormatIconType {
+    TEST_DAY,
+    TEST_DAY_NIGHT,
+    ODI,
+    T20_BAT_BALL
+}
+
+enum class DataSourceServer(val label: String, val subtitle: String) {
+    AUTO_MERGE("Auto (Merged)", "currentMatches + cricScore backup"),
+    PRIMARY("Primary", "currentMatches (paginated)"),
+    BACKUP("Backup", "cricScore live feed")
 }
 
 enum class MatchCategory(val label: String) {
@@ -173,7 +210,8 @@ data class CricketMatch(
     val innings: List<InningScore>,
     val lifecycle: MatchLifecycle,
     val category: MatchCategory,
-    val isWomen: Boolean
+    val isWomen: Boolean,
+    val sourceTag: String = "currentMatches"
 ) {
     val displayTitle: String
         get() = name.ifBlank {
@@ -185,6 +223,22 @@ data class CricketMatch(
             format.badgeLabel
         } else {
             rawMatchType.trim().uppercase(Locale.US).ifBlank { format.badgeLabel }
+        }
+
+    val isDayNightTest: Boolean
+        get() = format == MatchFormat.TEST && detectDayNightTest(
+            name = name,
+            series = seriesName.orEmpty(),
+            venue = venue,
+            status = status
+        )
+
+    val formatIconType: FormatIconType
+        get() = when {
+            isDayNightTest -> FormatIconType.TEST_DAY_NIGHT
+            format == MatchFormat.TEST -> FormatIconType.TEST_DAY
+            format == MatchFormat.ODI -> FormatIconType.ODI
+            else -> FormatIconType.T20_BAT_BALL
         }
 
     /**
@@ -249,26 +303,39 @@ data class CricketMatch(
     }
 
     /**
-     * True when a match is actively live and not a stale completed/abandoned fixture.
+     * Strict check: actively LIVE matches only (excludes terminal result statuses and stale >48h matches
+     * unless there is an explicit active in-progress cue).
      */
     fun isActivelyLive(nowMillis: Long): Boolean {
         if (lifecycle != MatchLifecycle.LIVE) return false
+        if (hasTerminalResultStatus(status)) return false
+
         val ts = sortTimestampMillis
         if (ts <= 0L) return true
-        val maxAgeDays = if (format == MatchFormat.TEST) 10L else 5L
-        val maxAgeMillis = maxAgeDays * MILLIS_PER_DAY
-        return (nowMillis - ts) <= maxAgeMillis
+        val ageMillis = nowMillis - ts
+        val fortyEightHours = 48L * MILLIS_PER_HOUR
+
+        if (ageMillis <= fortyEightHours) return true
+
+        // Older than 48h: only keep live if explicitly in progress (e.g. a multi-day Test match)
+        val hasExplicitActiveCue = hasActiveInProgressStatus(status)
+        if (!hasExplicitActiveCue) return false
+
+        val hardCapHours = if (format == MatchFormat.TEST) 6L * 24L else 72L
+        return ageMillis <= hardCapHours * MILLIS_PER_HOUR
     }
 }
 
-private const val MILLIS_PER_DAY = 24L * 60L * 60L * 1000L
+private const val MILLIS_PER_HOUR = 60L * 60L * 1000L
 
 data class MatchesResult(
     val matches: List<CricketMatch>,
-    val quota: QuotaInfo?
+    val quota: QuotaInfo?,
+    val activeSourceLabel: String = "Primary (currentMatches)",
+    val fromCache: Boolean = false
 )
 
-fun MatchDto.toDomain(): CricketMatch {
+fun MatchDto.toDomain(nowMillis: Long = System.currentTimeMillis()): CricketMatch {
     val format = MatchFormat.fromApiType(matchType)
     val mappedInnings = score.map { dto ->
         InningScore(
@@ -287,12 +354,14 @@ fun MatchDto.toDomain(): CricketMatch {
             }
         }
     }
-    val lifecycle = inferLifecycle(
+    val rawLifecycle = inferLifecycle(
         matchStarted = matchStarted,
         matchEnded = matchEnded,
         status = status,
         hasScores = mappedInnings.isNotEmpty()
     )
+    val ts = parseMatchTimestampMillis(dateTimeGMT, date)
+    val lifecycle = tightenStaleLifecycle(rawLifecycle, status, ts, format, nowMillis)
     val isWomen = detectWomenMatch(
         name = name,
         series = series.orEmpty(),
@@ -320,8 +389,146 @@ fun MatchDto.toDomain(): CricketMatch {
         innings = mappedInnings,
         lifecycle = lifecycle,
         category = category,
-        isWomen = isWomen
+        isWomen = isWomen,
+        sourceTag = "currentMatches"
     )
+}
+
+fun CricScoreDto.toDomain(nowMillis: Long = System.currentTimeMillis()): CricketMatch {
+    val format = MatchFormat.fromApiType(matchType)
+    val (team1Name, team1Code) = parseCricScoreTeamAndCode(t1)
+    val (team2Name, team2Code) = parseCricScoreTeamAndCode(t2)
+    val cleanTeams = listOf(team1Name, team2Name).filter { it.isNotBlank() }
+    val shortCodeMap = buildMap {
+        if (team1Name.isNotBlank() && team1Code != null) put(team1Name.lowercase(Locale.US), team1Code)
+        if (team2Name.isNotBlank() && team2Code != null) put(team2Name.lowercase(Locale.US), team2Code)
+    }
+
+    val innings = buildList {
+        if (team1Name.isNotBlank()) addAll(parseCricScoreInnings(team1Name, t1s))
+        if (team2Name.isNotBlank()) addAll(parseCricScoreInnings(team2Name, t2s))
+    }
+
+    val msLower = ms?.trim()?.lowercase(Locale.US).orEmpty()
+    val started = when (msLower) {
+        "live", "result" -> true
+        "fixture" -> false
+        else -> null
+    }
+    val ended = when (msLower) {
+        "result" -> true
+        "live", "fixture" -> false
+        else -> null
+    }
+
+    val dateOnly = dateTimeGMT?.take(10).orEmpty()
+    val rawLifecycle = inferLifecycle(
+        matchStarted = started,
+        matchEnded = ended,
+        status = status,
+        hasScores = innings.isNotEmpty()
+    )
+    val ts = parseMatchTimestampMillis(dateTimeGMT, dateOnly)
+    val lifecycle = tightenStaleLifecycle(rawLifecycle, status, ts, format, nowMillis)
+    val displayName = if (cleanTeams.size >= 2) "${cleanTeams[0]} vs ${cleanTeams[1]}" else cleanTeams.firstOrNull().orEmpty()
+    val cleanSeries = series?.trim()?.takeIf { it.isNotEmpty() }
+
+    return CricketMatch(
+        id = id.ifBlank { "${displayName}_${dateOnly}_${matchType}" },
+        name = displayName,
+        format = format,
+        rawMatchType = matchType,
+        status = status.ifBlank { "Status unavailable" },
+        venue = venue?.trim()?.takeIf { it.isNotEmpty() } ?: "Venue TBD",
+        date = dateOnly,
+        dateTimeGmt = dateTimeGMT,
+        seriesName = cleanSeries,
+        teams = cleanTeams,
+        teamShortCodes = shortCodeMap,
+        innings = innings,
+        lifecycle = lifecycle,
+        category = classifyMatchCategory(displayName, cleanSeries.orEmpty(), matchType, cleanTeams),
+        isWomen = detectWomenMatch(displayName, cleanSeries.orEmpty(), matchType, cleanTeams),
+        sourceTag = "cricScore"
+    )
+}
+
+/** Parses CricAPI cricScore team format like `"Adelaide Strikers [ADS]"`. */
+fun parseCricScoreTeamAndCode(raw: String): Pair<String, String?> {
+    val trimmed = raw.trim()
+    val match = Regex("""^(.*?)\s*\[([^\]]+)]\s*$""").find(trimmed)
+    return if (match != null) {
+        match.groupValues[1].trim() to match.groupValues[2].trim().uppercase(Locale.US)
+    } else {
+        trimmed to null
+    }
+}
+
+/**
+ * Parses compact cricScore strings like `"167-5 (20)"`, `"156/4 (18.2)"`, or `"320/10 & 166-4 (44.3)"`.
+ */
+fun parseCricScoreInnings(teamName: String, rawScore: String?): List<InningScore> {
+    if (rawScore.isNullOrBlank()) return emptyList()
+    val parts = rawScore.split("&").map { it.trim() }.filter { it.isNotEmpty() }
+    val pattern = Regex("""^(\d+)(?:\s*[-/]\s*(\d+))?(?:\s*\(([\d.]+)\))?""")
+    return parts.mapIndexedNotNull { idx, part ->
+        val m = pattern.find(part) ?: return@mapIndexedNotNull null
+        val runs = m.groupValues[1].toIntOrNull() ?: return@mapIndexedNotNull null
+        val wickets = m.groupValues[2].toIntOrNull() ?: 10
+        val overs = m.groupValues[3].toDoubleOrNull() ?: 0.0
+        InningScore(
+            runs = runs,
+            wickets = wickets,
+            overs = overs,
+            inning = "$teamName Inning ${idx + 1}"
+        )
+    }
+}
+
+private fun tightenStaleLifecycle(
+    lifecycle: MatchLifecycle,
+    status: String,
+    timestampMillis: Long,
+    format: MatchFormat,
+    nowMillis: Long
+): MatchLifecycle {
+    if (hasTerminalResultStatus(status)) return MatchLifecycle.RESULT
+    if (lifecycle == MatchLifecycle.LIVE && timestampMillis > 0L) {
+        val ageMillis = nowMillis - timestampMillis
+        if (ageMillis > 48L * MILLIS_PER_HOUR && !hasActiveInProgressStatus(status)) {
+            return MatchLifecycle.RESULT
+        }
+        val maxHours = if (format == MatchFormat.TEST) 6L * 24L else 72L
+        if (ageMillis > maxHours * MILLIS_PER_HOUR) {
+            return MatchLifecycle.RESULT
+        }
+    }
+    return lifecycle
+}
+
+/**
+ * Merges matches from primary (`currentMatches`) and backup (`cricScore`), deduplicating by id
+ * while preserving richer primary venue/score data and enriching missing `seriesName` from backup.
+ */
+fun mergeMatchSources(
+    primary: List<CricketMatch>,
+    backup: List<CricketMatch>
+): List<CricketMatch> {
+    val byId = LinkedHashMap<String, CricketMatch>()
+    primary.forEach { byId[it.id] = it }
+    backup.forEach { b ->
+        val existing = byId[b.id]
+        if (existing == null) {
+            byId[b.id] = b
+        } else if (existing.seriesName.isNullOrBlank() && !b.seriesName.isNullOrBlank()) {
+            byId[b.id] = existing.copy(
+                seriesName = b.seriesName,
+                category = classifyMatchCategory(existing.name, b.seriesName, existing.rawMatchType, existing.teams),
+                isWomen = existing.isWomen || b.isWomen
+            )
+        }
+    }
+    return byId.values.toList()
 }
 
 /**
@@ -364,7 +571,10 @@ fun filterAndSortMatchesForTab(
             .sortedByDescending { it.sortTimestampMillis }
 
         MatchesTab.RECENT -> matches
-            .filter { it.lifecycle == MatchLifecycle.RESULT || (it.lifecycle == MatchLifecycle.LIVE && !it.isActivelyLive(nowMillis)) }
+            .filter {
+                it.lifecycle == MatchLifecycle.RESULT ||
+                    (it.lifecycle == MatchLifecycle.LIVE && !it.isActivelyLive(nowMillis))
+            }
             .sortedByDescending { it.sortTimestampMillis }
 
         MatchesTab.SCHEDULED -> matches
@@ -373,6 +583,53 @@ fun filterAndSortMatchesForTab(
     }
 
     return tabMatches.filter { categoryFilter.matches(it) }
+}
+
+private val TERMINAL_STATUS_KEYWORDS = listOf(
+    "won", "drawn", "match drawn", "draw", "tied", "match tied",
+    "abandoned", "no result", "complete", "completed", "finished",
+    "ended", "concluded", "cancelled", "canceled"
+)
+
+private val ACTIVE_IN_PROGRESS_KEYWORDS = listOf(
+    "in progress", "live", "need ", "needs ", "trail ", "trails ",
+    "lead ", "leads ", "stumps", "lunch", "tea", "drinks", "innings break",
+    "opt to ", "elected to ", "choose to ", "chose to ", "rain delay", "bad light",
+    "interrupted", "reduced to", "day 1", "day 2", "day 3", "day 4", "day 5"
+)
+
+fun hasTerminalResultStatus(status: String): Boolean {
+    val s = " ${status.trim().lowercase(Locale.US)} "
+    return TERMINAL_STATUS_KEYWORDS.any { keyword ->
+        if (keyword == "won" || keyword == "draw" || keyword == "tied") {
+            Regex("""\b${Regex.escape(keyword)}\b""").containsMatchIn(s)
+        } else {
+            s.contains(keyword)
+        }
+    }
+}
+
+fun hasActiveInProgressStatus(status: String): Boolean {
+    val s = status.trim().lowercase(Locale.US)
+    return ACTIVE_IN_PROGRESS_KEYWORDS.any { s.contains(it) }
+}
+
+fun detectDayNightTest(
+    name: String,
+    series: String,
+    venue: String,
+    status: String
+): Boolean {
+    val combined = listOf(name, series, venue, status)
+        .joinToString(" ")
+        .lowercase(Locale.US)
+
+    return combined.contains("day/night") ||
+        combined.contains("day-night") ||
+        combined.contains("day night") ||
+        combined.contains("pink ball") ||
+        combined.contains("pink-ball") ||
+        Regex("""\bd/n\b""").containsMatchIn(combined)
 }
 
 private val INTERNATIONAL_TEAMS = setOf(
@@ -386,25 +643,26 @@ private val INTERNATIONAL_TEAMS = setOf(
 )
 
 private val LEAGUE_KEYWORDS = listOf(
-    "ipl", "indian premier league", "bbl", "big bash", "wbbl", "wpl",
-    "women's premier league", "psl", "pakistan super league", "cpl",
-    "caribbean premier league", "sa20", "ilt20", "mlc", "major league cricket",
-    "the hundred", "hundred", "lpl", "lanka premier league", "bpl",
-    "bangladesh premier league", "super smash", "vitality blast", "t20 blast",
-    "t10", "abu dhabi t10", "legends league", "global t20", "npl",
-    "nepal premier league", "league", "premier"
+    "big bash", "bbl", "wbbl", "ipl", "indian premier league", "psl",
+    "pakistan super league", "cpl", "caribbean premier league", "sa20",
+    "ilt20", "wpl", "women's premier league", "the hundred", "hundred",
+    "mlc", "major league cricket", "bpl", "bangladesh premier league",
+    "lpl", "lanka premier league", "t20 blast", "vitality blast",
+    "super smash", "t10", "abu dhabi t10", "legends league", "global t20",
+    "npl", "nepal premier league", "premier league", "league"
 )
 
 private val LEAGUE_TEAM_KEYWORDS = listOf(
     "strikers", "stars", "hurricanes", "scorchers", "sixers", "thunder",
     "renegades", "heat", "super kings", "knight riders", "capitals", "royals",
     "royal challengers", "mumbai indians", "sunrisers", "super giants",
-    "titans", "kings", "zalmi", "qalandars", "gladiators", "sultans",
-    "patriots", "knight", "zouks", "tallawahs", "warrior", "amazon",
-    "invincibles", "spirit", "rockets", "phoenix", "brave", "fire", "originals",
-    "superchargers", "vipers", "gulf giants", "mi emirates", "mi cape town",
-    "mi new york", "joburg", "durban", "paarl", "pretoria", "sunrisers eastern",
-    "freedom", "unicorns", "orc", "knight riders"
+    "titans", "punjab kings", "zalmi", "qalandars", "gladiators", "sultans",
+    "patriots", "zouks", "tallawahs", "amazon warriors", "invincibles",
+    "london spirit", "trent rockets", "birmingham phoenix", "southern brave",
+    "welsh fire", "manchester originals", "northern superchargers",
+    "desert vipers", "gulf giants", "mi emirates", "mi cape town",
+    "mi new york", "joburg", "durban", "paarl", "pretoria", "washington freedom",
+    "san francisco unicorns", "seattle orcas"
 )
 
 private val DOMESTIC_KEYWORDS = listOf(
@@ -469,18 +727,15 @@ fun classifyMatchCategory(
         .lowercase(Locale.US)
     val teamsText = teams.joinToString(" ").lowercase(Locale.US)
 
-    // Franchise leagues take priority when unmistakable league cues appear
     val hasLeagueKeyword = LEAGUE_KEYWORDS.any { combined.contains(it) }
     val hasLeagueTeam = LEAGUE_TEAM_KEYWORDS.any { teamsText.contains(it) }
     if (hasLeagueKeyword || hasLeagueTeam) {
-        // Guard against "Premier" in domestic/country cups only if both teams are national sides
         val bothNational = teams.size >= 2 && teams.all {
             normalizeTeamForCountryMatch(it) in INTERNATIONAL_TEAMS
         }
         if (!bothNational) return MatchCategory.LEAGUE
     }
 
-    // Domestic / youth / A-team / tour fixtures
     val hasDomesticKeyword = DOMESTIC_KEYWORDS.any { combined.contains(it) || teamsText.contains(it) }
     val allTeamsInternational = teams.size >= 2 && teams.all {
         normalizeTeamForCountryMatch(it) in INTERNATIONAL_TEAMS
@@ -489,13 +744,11 @@ fun classifyMatchCategory(
         return MatchCategory.DOMESTIC
     }
 
-    // Clear international matches
     val hasIntlSeries = INTERNATIONAL_SERIES_KEYWORDS.any { combined.contains(it) }
     if (allTeamsInternational || (hasIntlSeries && !hasDomesticKeyword)) {
         return MatchCategory.INTERNATIONAL
     }
 
-    // Fallback: Test/ODI between non-domestic teams defaults to Domestic if not recognized nations
     return MatchCategory.DOMESTIC
 }
 
@@ -505,24 +758,9 @@ fun inferLifecycle(
     status: String,
     hasScores: Boolean
 ): MatchLifecycle {
-    if (matchEnded == true) return MatchLifecycle.RESULT
+    if (matchEnded == true || hasTerminalResultStatus(status)) return MatchLifecycle.RESULT
     if (matchStarted == true && matchEnded == false) return MatchLifecycle.LIVE
-
-    val s = status.trim().lowercase(Locale.US)
-    val resultKeywords = listOf(
-        " won ", "won by", "match tied", "tied", "draw", "drawn",
-        "no result", "abandoned", "cancelled", "canceled", "ended", "concluded"
-    )
-    if (resultKeywords.any { s.contains(it) }) return MatchLifecycle.RESULT
-
-    val liveKeywords = listOf(
-        "in progress", "live", "need ", "needs ", "trail ", "trails ",
-        "lead ", "leads ", "stumps", "lunch", "tea", "drinks", "innings break",
-        "opt to ", "elected to ", "choose to ", "chose to ", "rain delay", "bad light",
-        "delay", "interrupted", "day 1", "day 2", "day 3", "day 4", "day 5"
-    )
-    if (liveKeywords.any { s.contains(it) }) return MatchLifecycle.LIVE
-
+    if (hasActiveInProgressStatus(status)) return MatchLifecycle.LIVE
     if (matchStarted == false) return MatchLifecycle.UPCOMING
     return if (hasScores) MatchLifecycle.LIVE else MatchLifecycle.UPCOMING
 }
@@ -594,7 +832,6 @@ fun parseMatchTimestampMillis(dateTimeGmt: String?, date: String): Long {
 }
 
 private val KNOWN_TEAM_CODES = mapOf(
-    // International
     "india" to "IND",
     "australia" to "AUS",
     "england" to "ENG",
@@ -618,7 +855,6 @@ private val KNOWN_TEAM_CODES = mapOf(
     "canada" to "CAN",
     "papua new guinea" to "PNG",
     "hong kong" to "HK",
-    // Women International
     "india women" to "INDW",
     "australia women" to "AUSW",
     "england women" to "ENGW",
@@ -628,7 +864,6 @@ private val KNOWN_TEAM_CODES = mapOf(
     "west indies women" to "WIW",
     "sri lanka women" to "SLW",
     "bangladesh women" to "BANW",
-    // Popular BBL / IPL / League teams
     "adelaide strikers" to "ADS",
     "melbourne stars" to "MLS",
     "melbourne renegades" to "MLR",

@@ -10,6 +10,7 @@ import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.cricketlivescore.data.api.CricketApiClient
+import com.cricketlivescore.data.api.CricketNewsClient
 import com.cricketlivescore.data.repository.NetworkCricketRepository
 import com.cricketlivescore.ui.CricketViewModel
 import com.cricketlivescore.ui.LiveScoresScreen
@@ -25,6 +26,10 @@ class MainActivity : ComponentActivity() {
         )
     }
 
+    private val newsRepository by lazy {
+        CricketNewsClient()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
@@ -36,7 +41,10 @@ class MainActivity : ComponentActivity() {
         setContent {
             CricketLiveScoreTheme {
                 val viewModel: CricketViewModel = viewModel(
-                    factory = CricketViewModel.Factory(repository)
+                    factory = CricketViewModel.Factory(
+                        repository = repository,
+                        newsRepository = newsRepository
+                    )
                 )
                 val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
@@ -45,7 +53,9 @@ class MainActivity : ComponentActivity() {
                     onSelectMainTab = viewModel::selectMainTab,
                     onSelectMatchesTab = viewModel::selectMatchesTab,
                     onSelectCategoryFilter = viewModel::selectCategoryFilter,
-                    onRefresh = { viewModel.refresh(isUserInitiated = true) },
+                    onSelectServer = viewModel::selectServer,
+                    onRefresh = { viewModel.refresh(isUserInitiated = true, forceRefresh = true) },
+                    onRefreshNews = { viewModel.refreshNews(forceRefresh = true) },
                     onOpenMatch = viewModel::openMatch,
                     onSelectDetailTab = viewModel::selectDetailTab,
                     onDismissSheet = viewModel::dismissMatchSheet,

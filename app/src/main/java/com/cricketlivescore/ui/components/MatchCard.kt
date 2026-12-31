@@ -132,7 +132,11 @@ fun MatchCard(
                             )
                         }
                     }
-                    CategoryIconBadge(category = match.category)
+                    FormatBallIcon(
+                        iconType = match.formatIconType,
+                        isLive = match.lifecycle == MatchLifecycle.LIVE,
+                        size = 24.dp
+                    )
                     if (match.lifecycle == MatchLifecycle.LIVE) {
                         LifecycleBadge(lifecycle = match.lifecycle)
                     } else {
@@ -291,18 +295,18 @@ private fun TeamTabularRow(
         // Crisp circular team badge
         Box(
             modifier = Modifier
-                .size(28.dp)
+                .size(30.dp)
                 .clip(CircleShape)
                 .background(accent.copy(alpha = 0.16f))
                 .border(1.dp, accent.copy(alpha = 0.45f), CircleShape),
             contentAlignment = Alignment.Center
         ) {
             Text(
-                text = teamCode.take(3),
+                text = teamCode.take(4),
                 style = MaterialTheme.typography.labelSmall.copy(
-                    fontSize = 8.5.sp,
+                    fontSize = if (teamCode.length >= 4) 7.5.sp else 8.5.sp,
                     fontWeight = FontWeight.ExtraBold,
-                    letterSpacing = 0.sp
+                    letterSpacing = (-0.2).sp
                 ),
                 color = accent.copy(alpha = 0.95f),
                 maxLines = 1

@@ -25,6 +25,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import com.cricketlivescore.data.model.CricketMatch
+import com.cricketlivescore.data.model.DataSourceServer
 import com.cricketlivescore.data.model.DetailTab
 import com.cricketlivescore.data.model.MainTab
 import com.cricketlivescore.data.model.MatchCategoryFilter
@@ -49,7 +50,9 @@ fun LiveScoresScreen(
     onSelectMainTab: (MainTab) -> Unit,
     onSelectMatchesTab: (MatchesTab) -> Unit,
     onSelectCategoryFilter: (MatchCategoryFilter) -> Unit,
+    onSelectServer: (DataSourceServer) -> Unit,
     onRefresh: () -> Unit,
+    onRefreshNews: () -> Unit,
     onOpenMatch: (CricketMatch, DetailTab) -> Unit,
     onSelectDetailTab: (DetailTab) -> Unit,
     onDismissSheet: () -> Unit,
@@ -57,8 +60,10 @@ fun LiveScoresScreen(
     modifier: Modifier = Modifier
 ) {
     val liveCount = uiState.countsByMatchesTab[MatchesTab.LIVE] ?: 0
-    val isBusy = uiState.isInitialLoading || uiState.isRefreshing
-    val showRefreshButton = uiState.activeMainTab == MainTab.HOME || uiState.activeMainTab == MainTab.MATCHES
+    val isScoresBusy = uiState.isInitialLoading || uiState.isRefreshing
+    val isNewsBusy = uiState.isNewsLoading || uiState.isNewsRefreshing
+    val isBusy = if (uiState.activeMainTab == MainTab.NEWS) isNewsBusy else isScoresBusy
+    val showRefreshButton = uiState.activeMainTab != MainTab.MORE
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -94,7 +99,7 @@ fun LiveScoresScreen(
                 actions = {
                     if (showRefreshButton) {
                         IconButton(
-                            onClick = onRefresh,
+                            onClick = if (uiState.activeMainTab == MainTab.NEWS) onRefreshNews else onRefresh,
                             enabled = !isBusy,
                             modifier = Modifier
                                 .padding(end = 10.dp)
@@ -112,7 +117,11 @@ fun LiveScoresScreen(
                             } else {
                                 Icon(
                                     imageVector = Icons.Rounded.Refresh,
-                                    contentDescription = "Refresh scores",
+                                    contentDescription = if (uiState.activeMainTab == MainTab.NEWS) {
+                                        "Refresh news"
+                                    } else {
+                                        "Refresh scores"
+                                    },
                                     tint = TextPrimary,
                                     modifier = Modifier.size(20.dp)
                                 )
@@ -158,10 +167,14 @@ fun LiveScoresScreen(
                         onDismissErrorBanner = onDismissErrorBanner
                     )
 
-                    MainTab.NEWS -> NewsScreen()
+                    MainTab.NEWS -> NewsScreen(
+                        uiState = uiState,
+                        onRefreshNews = onRefreshNews
+                    )
 
                     MainTab.MORE -> MoreScreen(
                         uiState = uiState,
+                        onSelectServer = onSelectServer,
                         onRefresh = onRefresh
                     )
                 }
@@ -194,7 +207,13 @@ private fun buildTopSubtitle(uiState: CricketUiState): String {
             }
             parts.joinToString("  •  ")
         }
-        MainTab.NEWS -> "Clean, distraction-free cricket"
-        MainTab.MORE -> "Quota, refresh & about"
+        MainTab.NEWS -> {
+            if (uiState.newsLastUpdatedLabel != null) {
+                "Google News & ESPNcricinfo  •  ${uiState.newsLastUpdatedLabel}"
+            } else {
+                "Google News & ESPNcricinfo RSS"
+            }
+        }
+        MainTab.MORE -> "Servers, quota & about"
     }
 }
