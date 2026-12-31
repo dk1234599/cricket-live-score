@@ -1,13 +1,17 @@
 package com.cricketlivescore.ui.components
 
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -18,32 +22,51 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CalendarToday
 import androidx.compose.material.icons.rounded.Category
+import androidx.compose.material.icons.rounded.EmojiEvents
+import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.LocationOn
+import androidx.compose.material.icons.rounded.OpenInNew
+import androidx.compose.material.icons.rounded.PushPin
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.SportsCricket
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.cricketlivescore.data.model.BattingRow
+import com.cricketlivescore.data.model.BowlingRow
 import com.cricketlivescore.data.model.CricketMatch
 import com.cricketlivescore.data.model.DetailTab
+import com.cricketlivescore.data.model.InningCard
 import com.cricketlivescore.data.model.InningScore
 import com.cricketlivescore.data.model.MatchLifecycle
+import com.cricketlivescore.data.model.MatchScorecard
+import com.cricketlivescore.ui.theme.BorderStrong
 import com.cricketlivescore.ui.theme.BorderSubtle
+import com.cricketlivescore.ui.theme.FormatBlue
+import com.cricketlivescore.ui.theme.FormatBlueContainer
 import com.cricketlivescore.ui.theme.LiveEmerald
 import com.cricketlivescore.ui.theme.LiveEmeraldBorder
 import com.cricketlivescore.ui.theme.LiveEmeraldContainer
@@ -57,19 +80,27 @@ import com.cricketlivescore.ui.theme.SurfaceSheet
 import com.cricketlivescore.ui.theme.TextMuted
 import com.cricketlivescore.ui.theme.TextPrimary
 import com.cricketlivescore.ui.theme.TextSecondary
-import com.cricketlivescore.ui.theme.TextWicketMuted
-import com.cricketlivescore.ui.theme.WomenPink
-import com.cricketlivescore.ui.theme.WomenPinkContainer
+import java.net.URLEncoder
+import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MatchDetailSheet(
     match: CricketMatch,
     selectedTab: DetailTab,
+    scorecard: MatchScorecard?,
+    isScorecardLoading: Boolean,
+    scorecardError: String?,
     onSelectTab: (DetailTab) -> Unit,
+    onRefreshScorecard: () -> Unit,
+    onPlayerClick: (playerId: String, playerName: String) -> Unit,
+    onPinLiveScore: ((CricketMatch) -> Unit)? = null,
     onDismiss: () -> Unit
 ) {
+    val context = LocalContext.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    var selectedInningIndex by remember(match.id) { mutableIntStateOf(0) }
+    val isLive = match.lifecycle == MatchLifecycle.LIVE
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -79,7 +110,7 @@ fun MatchDetailSheet(
         dragHandle = {
             Box(
                 modifier = Modifier
-                    .padding(top = 12.dp, bottom = 8.dp)
+                    .padding(top = 12.dp, bottom = 6.dp)
                     .size(width = 40.dp, height = 4.dp)
                     .clip(RoundedCornerShape(999.dp))
                     .background(BorderSubtle)
@@ -89,43 +120,102 @@ fun MatchDetailSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .fillMaxHeight(0.92f)
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp)
+                .padding(horizontal = 16.dp)
                 .padding(top = 4.dp, bottom = 32.dp)
         ) {
-            // Badges
+            // Top badges + Pin / Refresh controls
             Row(
+                modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                CategoryIconBadge(category = match.category)
-                FormatBadge(format = match.format, label = match.displayFormatLabel)
-                LifecycleBadge(lifecycle = match.lifecycle)
-                if (match.isWomen) {
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(5.dp))
-                            .background(WomenPinkContainer)
-                            .padding(horizontal = 6.dp, vertical = 3.dp)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    GenderBadge(isWomen = match.isWomen, fullLabel = true)
+                    FormatBallIcon(
+                        iconType = match.formatIconType,
+                        category = match.category,
+                        isLive = isLive,
+                        size = 24.dp,
+                        staggerKey = "detail_${match.id}"
+                    )
+                    FormatBadge(format = match.format, label = match.displayFormatLabel)
+                    LifecycleBadge(lifecycle = match.lifecycle)
+                }
+
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (isLive && onPinLiveScore != null) {
+                        IconButton(
+                            onClick = { onPinLiveScore(match) },
+                            modifier = Modifier.size(34.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.PushPin,
+                                contentDescription = "Pin live score overlay",
+                                tint = LiveEmerald,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+                    IconButton(
+                        onClick = onRefreshScorecard,
+                        enabled = !isScorecardLoading,
+                        modifier = Modifier.size(34.dp)
                     ) {
-                        Text(
-                            text = "WOMEN",
-                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                            color = WomenPink
+                        Icon(
+                            imageVector = Icons.Rounded.Refresh,
+                            contentDescription = "Refresh scorecard",
+                            tint = TextSecondary,
+                            modifier = Modifier.size(18.dp)
                         )
                     }
                 }
             }
 
+            Spacer(modifier = Modifier.height(10.dp))
+
+            // Flagged team header
+            if (match.teams.size >= 2) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    TeamFlagBadge(
+                        teamName = match.teams[0],
+                        teamCode = match.shortCodeForTeam(match.teams[0]),
+                        size = 26.dp
+                    )
+                    Text(
+                        text = "${match.shortCodeForTeam(match.teams[0])} vs ${match.shortCodeForTeam(match.teams[1])}",
+                        style = MaterialTheme.typography.titleLarge,
+                        color = TextPrimary
+                    )
+                    TeamFlagBadge(
+                        teamName = match.teams[1],
+                        teamCode = match.shortCodeForTeam(match.teams[1]),
+                        size = 26.dp
+                    )
+                }
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = match.displayTitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = TextSecondary
+                )
+            } else {
+                Text(
+                    text = match.displayTitle,
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = TextPrimary
+                )
+            }
+
             Spacer(modifier = Modifier.height(12.dp))
-
-            Text(
-                text = match.displayTitle,
-                style = MaterialTheme.typography.headlineSmall,
-                color = TextPrimary
-            )
-
-            Spacer(modifier = Modifier.height(14.dp))
 
             // Scorecard | Info segmented tabs
             Row(
@@ -160,7 +250,7 @@ fun MatchDetailSheet(
                 }
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(12.dp))
 
             // Full status banner
             val statusBg = when (match.lifecycle) {
@@ -182,60 +272,144 @@ fun MatchDetailSheet(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
+                    .clip(RoundedCornerShape(12.dp))
                     .background(statusBg)
-                    .border(1.dp, statusBorder, RoundedCornerShape(14.dp))
-                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                    .border(1.dp, statusBorder, RoundedCornerShape(12.dp))
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.Top,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Icon(
                     imageVector = Icons.Rounded.Info,
                     contentDescription = null,
                     tint = statusColor,
-                    modifier = Modifier
-                        .padding(top = 1.dp)
-                        .size(18.dp)
+                    modifier = Modifier.padding(top = 1.dp).size(16.dp)
                 )
                 Text(
-                    text = match.status,
-                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                    text = scorecard?.status?.takeIf { it.isNotBlank() } ?: match.status,
+                    style = MaterialTheme.typography.bodySmall.copy(
+                        fontWeight = FontWeight.Medium,
+                        fontSize = 13.sp
+                    ),
                     color = statusColor
                 )
             }
 
-            Spacer(modifier = Modifier.height(20.dp))
+            Spacer(modifier = Modifier.height(16.dp))
 
             when (selectedTab) {
                 DetailTab.SCORECARD -> {
-                    Text(
-                        text = "INNINGS SCORES",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = TextMuted
-                    )
-                    Spacer(modifier = Modifier.height(10.dp))
+                    when {
+                        isScorecardLoading -> {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .background(SurfaceElevated)
+                                    .border(1.dp, BorderSubtle, RoundedCornerShape(16.dp))
+                                    .padding(vertical = 36.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(28.dp),
+                                        strokeWidth = 2.5.dp,
+                                        color = LiveEmerald
+                                    )
+                                    Spacer(modifier = Modifier.height(12.dp))
+                                    Text(
+                                        text = "Loading full scorecard…",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = TextSecondary
+                                    )
+                                }
+                            }
+                        }
 
-                    if (match.innings.isEmpty()) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(16.dp))
-                                .background(SurfaceElevated)
-                                .border(1.dp, BorderSubtle, RoundedCornerShape(16.dp))
-                                .padding(20.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
+                        scorecard != null && scorecard.hasDetailedTables -> {
+                            val inningsList = scorecard.innings
+                            val safeIndex = selectedInningIndex.coerceIn(0, inningsList.lastIndex)
+
+                            // Innings-by-innings tabs
+                            if (inningsList.size > 1) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .horizontalScroll(rememberScrollState()),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    inningsList.forEachIndexed { idx, inn ->
+                                        val active = idx == safeIndex
+                                        Box(
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(999.dp))
+                                                .background(if (active) LiveEmeraldContainer else SurfaceElevated)
+                                                .border(
+                                                    1.dp,
+                                                    if (active) LiveEmeraldBorder else BorderSubtle,
+                                                    RoundedCornerShape(999.dp)
+                                                )
+                                                .clickable { selectedInningIndex = idx }
+                                                .padding(horizontal = 12.dp, vertical = 7.dp)
+                                        ) {
+                                            Text(
+                                                text = inn.inning.ifBlank { "Innings ${idx + 1}" },
+                                                style = MaterialTheme.typography.labelSmall.copy(
+                                                    fontSize = 11.sp,
+                                                    letterSpacing = 0.1.sp
+                                                ),
+                                                color = if (active) LiveEmerald else TextSecondary,
+                                                maxLines = 1
+                                            )
+                                        }
+                                    }
+                                }
+                                Spacer(modifier = Modifier.height(12.dp))
+                            }
+
+                            FullInningScorecardSection(
+                                inning = inningsList[safeIndex],
+                                onPlayerClick = onPlayerClick
+                            )
+
+                            Spacer(modifier = Modifier.height(10.dp))
                             Text(
-                                text = "No innings scores recorded yet.",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = TextSecondary
+                                text = "Tap any player name to view profile & stats" +
+                                    if (scorecard.fromCache) "  •  Cached" else "",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = TextMuted,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.fillMaxWidth()
                             )
                         }
-                    } else {
-                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            match.innings.forEach { inning ->
-                                DetailInningCard(inning = inning)
+
+                        else -> {
+                            // Summary scores fallback + browser scorecard buttons
+                            if (match.innings.isNotEmpty()) {
+                                Text(
+                                    text = "INNINGS SUMMARY",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = TextMuted
+                                )
+                                Spacer(modifier = Modifier.height(8.dp))
+                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    match.innings.forEach { inning ->
+                                        DetailInningSummaryCard(inning = inning)
+                                    }
+                                }
+                                Spacer(modifier = Modifier.height(14.dp))
                             }
+
+                            FallbackScorecardCard(
+                                notice = scorecardError
+                                    ?: "Detailed batting & bowling tables aren't available from CricketData.org for this match.",
+                                matchQuery = "${match.displayTitle} ${match.date} scorecard",
+                                onOpenUrl = { url ->
+                                    runCatching {
+                                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                                    }
+                                }
+                            )
                         }
                     }
                 }
@@ -259,10 +433,7 @@ fun MatchDetailSheet(
                         DetailInfoRow(
                             icon = Icons.Rounded.SportsCricket,
                             label = "Format",
-                            value = buildString {
-                                append(match.displayFormatLabel)
-                                if (match.isWomen) append(" • Women")
-                            }
+                            value = "${match.displayFormatLabel} • ${if (match.isWomen) "Women" else "Men"}"
                         )
                         DetailInfoDivider()
                         DetailInfoRow(
@@ -274,7 +445,7 @@ fun MatchDetailSheet(
                         DetailInfoRow(
                             icon = Icons.Rounded.LocationOn,
                             label = "Venue",
-                            value = match.venue
+                            value = scorecard?.venue ?: match.venue
                         )
                         DetailInfoDivider()
                         DetailInfoRow(
@@ -286,6 +457,30 @@ fun MatchDetailSheet(
                                 match.displayDate
                             }
                         )
+                        scorecard?.tossSummary?.let { toss ->
+                            DetailInfoDivider()
+                            DetailInfoRow(
+                                icon = Icons.Rounded.Info,
+                                label = "Toss",
+                                value = toss
+                            )
+                        }
+                        scorecard?.playerOfTheMatch?.let { potm ->
+                            DetailInfoDivider()
+                            DetailInfoRow(
+                                icon = Icons.Rounded.EmojiEvents,
+                                label = "Player of the Match",
+                                value = potm
+                            )
+                        }
+                        if (scorecard != null && scorecard.umpires.isNotEmpty()) {
+                            DetailInfoDivider()
+                            DetailInfoRow(
+                                icon = Icons.Rounded.Groups,
+                                label = "Umpires",
+                                value = scorecard.umpires.joinToString(", ")
+                            )
+                        }
                         if (!match.seriesName.isNullOrBlank()) {
                             DetailInfoDivider()
                             DetailInfoRow(
@@ -297,15 +492,340 @@ fun MatchDetailSheet(
                     }
                 }
             }
+        }
+    }
+}
 
-            Spacer(modifier = Modifier.height(18.dp))
+@Composable
+private fun FullInningScorecardSection(
+    inning: InningCard,
+    onPlayerClick: (String, String) -> Unit
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        // Batting Table
+        if (inning.batting.isNotEmpty()) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(SurfaceElevated)
+                    .border(1.dp, BorderSubtle, RoundedCornerShape(16.dp))
+            ) {
+                // Header
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(SurfaceElevatedHigh.copy(alpha = 0.7f))
+                        .padding(horizontal = 12.dp, vertical = 9.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "BATTER",
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                        color = TextMuted,
+                        modifier = Modifier.weight(1f)
+                    )
+                    StatCell("R", widthDp = 32, isHeader = true)
+                    StatCell("B", widthDp = 30, isHeader = true)
+                    StatCell("4s", widthDp = 26, isHeader = true)
+                    StatCell("6s", widthDp = 26, isHeader = true)
+                    StatCell("SR", widthDp = 44, isHeader = true)
+                }
 
+                inning.batting.forEachIndexed { idx, row ->
+                    BattingTableRow(
+                        row = row,
+                        onClick = { onPlayerClick(row.playerId, row.name) }
+                    )
+                    if (idx < inning.batting.lastIndex) {
+                        HorizontalDivider(color = BorderSubtle.copy(alpha = 0.6f), thickness = 0.6.dp)
+                    }
+                }
+
+                // Extras row
+                inning.extras?.let { extras ->
+                    HorizontalDivider(color = BorderSubtle, thickness = 0.8.dp)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 9.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = "Extras",
+                            style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
+                            color = TextSecondary
+                        )
+                        Text(
+                            text = extras.breakdownText,
+                            style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                            color = TextPrimary
+                        )
+                    }
+                }
+
+                // Total row
+                if (inning.totalRuns != null) {
+                    HorizontalDivider(color = BorderSubtle, thickness = 0.8.dp)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(SurfaceElevatedHigh.copy(alpha = 0.45f))
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Total",
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                            color = TextPrimary
+                        )
+                        val totalText = buildString {
+                            append(inning.totalRuns)
+                            if (inning.totalWickets != null) append("-${inning.totalWickets}")
+                            if (inning.totalOvers != null) append(" (${inning.totalOvers} ov)")
+                            if (inning.runRate != null) {
+                                append("  •  RR ${String.format(Locale.US, "%.2f", inning.runRate)}")
+                            }
+                        }
+                        Text(
+                            text = totalText,
+                            style = MaterialTheme.typography.titleSmall.copy(
+                                fontWeight = FontWeight.Bold,
+                                fontFeatureSettings = "tnum"
+                            ),
+                            color = LiveEmerald
+                        )
+                    }
+                }
+            }
+        }
+
+        // Bowling Table
+        if (inning.bowling.isNotEmpty()) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(SurfaceElevated)
+                    .border(1.dp, BorderSubtle, RoundedCornerShape(16.dp))
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(SurfaceElevatedHigh.copy(alpha = 0.7f))
+                        .padding(horizontal = 12.dp, vertical = 9.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "BOWLER",
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                        color = TextMuted,
+                        modifier = Modifier.weight(1f)
+                    )
+                    StatCell("O", widthDp = 34, isHeader = true)
+                    StatCell("M", widthDp = 26, isHeader = true)
+                    StatCell("R", widthDp = 32, isHeader = true)
+                    StatCell("W", widthDp = 28, isHeader = true)
+                    StatCell("ECON", widthDp = 44, isHeader = true)
+                }
+
+                inning.bowling.forEachIndexed { idx, row ->
+                    BowlingTableRow(
+                        row = row,
+                        onClick = { onPlayerClick(row.playerId, row.name) }
+                    )
+                    if (idx < inning.bowling.lastIndex) {
+                        HorizontalDivider(color = BorderSubtle.copy(alpha = 0.6f), thickness = 0.6.dp)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun BattingTableRow(
+    row: BattingRow,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 9.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f).padding(end = 6.dp)) {
             Text(
-                text = "Manual refresh only • Conserves free 100 calls/day quota.",
-                style = MaterialTheme.typography.bodySmall,
-                color = TextMuted
+                text = row.name + if (row.isNotOut) "*" else "",
+                style = MaterialTheme.typography.bodySmall.copy(
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 13.sp
+                ),
+                color = if (row.isNotOut) LiveEmerald else TextPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = row.dismissalText,
+                style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
+                color = TextMuted,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
             )
         }
+        StatCell(row.runs.toString(), widthDp = 32, bold = true)
+        StatCell(row.balls.toString(), widthDp = 30)
+        StatCell(row.fours.toString(), widthDp = 26)
+        StatCell(row.sixes.toString(), widthDp = 26)
+        StatCell(String.format(Locale.US, "%.1f", row.strikeRate), widthDp = 44)
+    }
+}
+
+@Composable
+private fun BowlingTableRow(
+    row: BowlingRow,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 9.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = row.name,
+            style = MaterialTheme.typography.bodySmall.copy(
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 13.sp
+            ),
+            color = TextPrimary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f).padding(end = 6.dp)
+        )
+        StatCell(String.format(Locale.US, "%.1f", row.overs), widthDp = 34)
+        StatCell(row.maidens.toString(), widthDp = 26)
+        StatCell(row.runs.toString(), widthDp = 32)
+        StatCell(
+            row.wickets.toString(),
+            widthDp = 28,
+            bold = row.wickets > 0,
+            highlight = row.wickets >= 3
+        )
+        StatCell(String.format(Locale.US, "%.1f", row.economy), widthDp = 44)
+    }
+}
+
+@Composable
+private fun StatCell(
+    value: String,
+    widthDp: Int,
+    isHeader: Boolean = false,
+    bold: Boolean = false,
+    highlight: Boolean = false
+) {
+    Text(
+        text = value,
+        style = if (isHeader) {
+            MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp)
+        } else {
+            MaterialTheme.typography.bodySmall.copy(
+                fontSize = 12.sp,
+                fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal,
+                fontFeatureSettings = "tnum"
+            )
+        },
+        color = when {
+            isHeader -> TextMuted
+            highlight -> LiveEmerald
+            bold -> TextPrimary
+            else -> TextSecondary
+        },
+        textAlign = TextAlign.End,
+        maxLines = 1,
+        modifier = Modifier.size(width = widthDp.dp, height = 18.dp)
+    )
+}
+
+@Composable
+private fun FallbackScorecardCard(
+    notice: String,
+    matchQuery: String,
+    onOpenUrl: (String) -> Unit
+) {
+    val encoded = remember(matchQuery) {
+        runCatching { URLEncoder.encode(matchQuery, "UTF-8") }.getOrDefault(matchQuery)
+    }
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(SurfaceElevated)
+            .border(1.dp, BorderSubtle, RoundedCornerShape(16.dp))
+            .padding(16.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text(
+            text = notice,
+            style = MaterialTheme.typography.bodyMedium,
+            color = TextSecondary,
+            textAlign = TextAlign.Center
+        )
+        Spacer(modifier = Modifier.height(14.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            OutlinedButton(
+                onClick = { onOpenUrl("https://www.google.com/search?q=espncricinfo+$encoded") },
+                border = androidx.compose.foundation.BorderStroke(1.dp, BorderStrong),
+                shape = RoundedCornerShape(10.dp),
+                modifier = Modifier.weight(1f)
+            ) {
+                Text("ESPNcricinfo", color = FormatBlue, style = MaterialTheme.typography.labelSmall)
+                Spacer(modifier = Modifier.size(4.dp))
+                Icon(Icons.Rounded.OpenInNew, contentDescription = null, tint = FormatBlue, modifier = Modifier.size(13.dp))
+            }
+            OutlinedButton(
+                onClick = { onOpenUrl("https://www.google.com/search?q=cricbuzz+$encoded") },
+                border = androidx.compose.foundation.BorderStroke(1.dp, BorderStrong),
+                shape = RoundedCornerShape(10.dp),
+                modifier = Modifier.weight(1f)
+            ) {
+                Text("Cricbuzz", color = LiveEmerald, style = MaterialTheme.typography.labelSmall)
+                Spacer(modifier = Modifier.size(4.dp))
+                Icon(Icons.Rounded.OpenInNew, contentDescription = null, tint = LiveEmerald, modifier = Modifier.size(13.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun DetailInningSummaryCard(inning: InningScore) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(SurfaceElevated)
+            .border(1.dp, BorderSubtle, RoundedCornerShape(14.dp))
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
+            Text(inning.cleanInningTitle, style = MaterialTheme.typography.titleSmall, color = TextPrimary)
+            Spacer(modifier = Modifier.height(2.dp))
+            Text(buildInningMeta(inning), style = ScoreMetaStyle, color = TextSecondary)
+        }
+        Text(
+            text = inning.formattedHyphenScore,
+            style = ScoreDetailHeroStyle.copy(fontSize = 26.sp),
+            color = TextPrimary,
+            maxLines = 1
+        )
     }
 }
 
@@ -314,65 +834,6 @@ private fun DetailInfoDivider() {
     Spacer(modifier = Modifier.height(12.dp))
     HorizontalDivider(color = BorderSubtle, thickness = 1.dp)
     Spacer(modifier = Modifier.height(12.dp))
-}
-
-@Composable
-private fun DetailInningCard(inning: InningScore) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .background(SurfaceElevated)
-            .border(1.dp, BorderSubtle, RoundedCornerShape(16.dp))
-            .padding(horizontal = 16.dp, vertical = 14.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween
-    ) {
-        Column(
-            modifier = Modifier
-                .weight(1f)
-                .padding(end = 12.dp)
-        ) {
-            Text(
-                text = inning.cleanInningTitle,
-                style = MaterialTheme.typography.titleMedium,
-                color = TextPrimary
-            )
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                text = buildInningMeta(inning),
-                style = ScoreMetaStyle,
-                color = TextSecondary
-            )
-        }
-
-        Text(
-            text = buildAnnotatedString {
-                withStyle(
-                    SpanStyle(
-                        color = TextPrimary,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = ScoreDetailHeroStyle.fontSize,
-                        letterSpacing = ScoreDetailHeroStyle.letterSpacing
-                    )
-                ) {
-                    append(inning.runs.toString())
-                }
-                withStyle(
-                    SpanStyle(
-                        color = TextWicketMuted,
-                        fontWeight = FontWeight.SemiBold,
-                        fontSize = 26.sp,
-                        letterSpacing = (-0.4).sp
-                    )
-                ) {
-                    append("-${inning.wickets}")
-                }
-            },
-            style = ScoreDetailHeroStyle,
-            maxLines = 1
-        )
-    }
 }
 
 @Composable
@@ -389,16 +850,10 @@ private fun DetailInfoRow(
             imageVector = icon,
             contentDescription = null,
             tint = TextMuted,
-            modifier = Modifier
-                .padding(top = 2.dp)
-                .size(18.dp)
+            modifier = Modifier.padding(top = 2.dp).size(18.dp)
         )
         Column {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.bodySmall,
-                color = TextMuted
-            )
+            Text(label, style = MaterialTheme.typography.bodySmall, color = TextMuted)
             Spacer(modifier = Modifier.height(2.dp))
             Text(
                 text = value,

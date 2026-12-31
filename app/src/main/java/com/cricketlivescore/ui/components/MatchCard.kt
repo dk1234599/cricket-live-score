@@ -23,6 +23,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Public
+import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -56,6 +57,9 @@ import com.cricketlivescore.ui.theme.FormatTestAmber
 import com.cricketlivescore.ui.theme.FormatTestContainer
 import com.cricketlivescore.ui.theme.LiveEmerald
 import com.cricketlivescore.ui.theme.LiveEmeraldContainer
+import com.cricketlivescore.ui.theme.MenBlue
+import com.cricketlivescore.ui.theme.MenBlueBorder
+import com.cricketlivescore.ui.theme.MenBlueContainer
 import com.cricketlivescore.ui.theme.ResultTeal
 import com.cricketlivescore.ui.theme.ScoreCardOversStyle
 import com.cricketlivescore.ui.theme.ScoreHeroStyle
@@ -69,20 +73,26 @@ import com.cricketlivescore.ui.theme.TextPrimary
 import com.cricketlivescore.ui.theme.TextSecondary
 import com.cricketlivescore.ui.theme.TextWicketMuted
 import com.cricketlivescore.ui.theme.WomenPink
+import com.cricketlivescore.ui.theme.WomenPinkBorder
 import com.cricketlivescore.ui.theme.WomenPinkContainer
-import com.cricketlivescore.ui.theme.teamBadgeAccent
 
 /**
- * Cricbuzz-inspired OLED dark preview card used in both the Home carousel and vertical match lists.
+ * Cricbuzz-inspired OLED dark preview card featuring:
+ * - High-contrast Gender Badge ("W" pink / "M" sky blue)
+ * - Continuously alternating animated category/format icon (Globe/Home/Trophy ↔ cricket ball/bat)
+ * - Crisp circular Country Flags for international teams (monogram fallback for leagues/domestic)
+ * - Optional Pin Live Score overlay button on LIVE matches
  */
 @Composable
 fun MatchCard(
     match: CricketMatch,
     onOpenDetail: (DetailTab) -> Unit,
     modifier: Modifier = Modifier,
-    isCarousel: Boolean = false
+    isCarousel: Boolean = false,
+    onPinLiveScore: ((CricketMatch) -> Unit)? = null
 ) {
     val shape = RoundedCornerShape(18.dp)
+    val isLive = match.lifecycle == MatchLifecycle.LIVE
 
     Column(
         modifier = modifier
@@ -97,7 +107,7 @@ fun MatchCard(
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 14.dp)
         ) {
-            // Top header: Match number/name • Series + category icon badge
+            // Top header: Match number/name • Series + W/M badge + alternating icon + LIVE/format pill
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -118,26 +128,15 @@ fun MatchCard(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    if (match.isWomen) {
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(4.dp))
-                                .background(WomenPinkContainer)
-                                .padding(horizontal = 5.dp, vertical = 2.dp)
-                        ) {
-                            Text(
-                                text = "W",
-                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
-                                color = WomenPink
-                            )
-                        }
-                    }
+                    GenderBadge(isWomen = match.isWomen)
                     FormatBallIcon(
                         iconType = match.formatIconType,
-                        isLive = match.lifecycle == MatchLifecycle.LIVE,
-                        size = 24.dp
+                        category = match.category,
+                        isLive = isLive,
+                        size = 24.dp,
+                        staggerKey = match.id
                     )
-                    if (match.lifecycle == MatchLifecycle.LIVE) {
+                    if (isLive) {
                         LifecycleBadge(lifecycle = match.lifecycle)
                     } else {
                         FormatBadge(format = match.format, label = match.displayFormatLabel)
@@ -147,21 +146,21 @@ fun MatchCard(
 
             Spacer(modifier = Modifier.height(14.dp))
 
-            // Two clean tabular team rows
+            // Two clean tabular team rows with crisp circular Country Flags
             val teams = match.teams
             if (teams.isNotEmpty()) {
                 teams.take(2).forEachIndexed { index, teamName ->
                     TeamTabularRow(
+                        teamName = teamName,
                         teamCode = match.shortCodeForTeam(teamName),
                         innings = match.inningsForTeam(teamName),
-                        isLive = match.lifecycle == MatchLifecycle.LIVE
+                        isLive = isLive
                     )
                     if (index == 0 && teams.size >= 2) {
                         Spacer(modifier = Modifier.height(10.dp))
                     }
                 }
 
-                // Fallback only if API returned unmatched innings labels
                 if (teams.all { match.inningsForTeam(it).isEmpty() } && match.innings.isNotEmpty()) {
                     Spacer(modifier = Modifier.height(8.dp))
                     match.innings.take(2).forEachIndexed { index, inning ->
@@ -190,7 +189,6 @@ fun MatchCard(
 
             Spacer(modifier = Modifier.height(12.dp))
 
-            // Highlighted status / result text
             val statusColor = when (match.lifecycle) {
                 MatchLifecycle.LIVE -> LiveEmerald
                 MatchLifecycle.RESULT -> ResultTeal
@@ -200,11 +198,7 @@ fun MatchCard(
             Text(
                 text = match.status,
                 style = MaterialTheme.typography.bodyMedium.copy(
-                    fontWeight = if (match.lifecycle == MatchLifecycle.LIVE) {
-                        FontWeight.SemiBold
-                    } else {
-                        FontWeight.Medium
-                    },
+                    fontWeight = if (isLive) FontWeight.SemiBold else FontWeight.Medium,
                     fontSize = 13.sp,
                     lineHeight = 18.sp
                 ),
@@ -214,35 +208,66 @@ fun MatchCard(
             )
         }
 
-        // Subtle footer divider + right-aligned action links (SCORECARD / INFO)
         HorizontalDivider(color = BorderSubtle.copy(alpha = 0.75f), thickness = 0.75.dp)
 
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .background(SurfaceElevatedHigh.copy(alpha = 0.35f))
-                .padding(horizontal = 16.dp, vertical = 9.dp),
+                .padding(horizontal = 14.dp, vertical = 9.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            val leftMeta = when {
-                match.lifecycle == MatchLifecycle.LIVE -> match.displayFormatLabel
-                match.date.isNotBlank() -> match.displayDate
-                else -> match.displayFormatLabel
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                val leftMeta = when {
+                    isLive -> match.displayFormatLabel
+                    match.date.isNotBlank() -> match.displayDate
+                    else -> match.displayFormatLabel
+                }
+                Text(
+                    text = leftMeta,
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontSize = 10.sp,
+                        fontFeatureSettings = "tnum"
+                    ),
+                    color = TextMuted,
+                    maxLines = 1
+                )
+
+                if (isLive && onPinLiveScore != null) {
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(LiveEmeraldContainer)
+                            .clickable { onPinLiveScore(match) }
+                            .padding(horizontal = 7.dp, vertical = 3.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(3.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.PushPin,
+                            contentDescription = "Pin live score",
+                            tint = LiveEmerald,
+                            modifier = Modifier.size(11.dp)
+                        )
+                        Text(
+                            text = "PIN",
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontSize = 9.5.sp,
+                                fontWeight = FontWeight.Bold
+                            ),
+                            color = LiveEmerald
+                        )
+                    }
+                }
             }
-            Text(
-                text = leftMeta,
-                style = MaterialTheme.typography.labelSmall.copy(
-                    fontSize = 10.sp,
-                    fontFeatureSettings = "tnum"
-                ),
-                color = TextMuted,
-                maxLines = 1
-            )
 
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(18.dp)
+                horizontalArrangement = Arrangement.spacedBy(16.dp)
             ) {
                 CardActionLink(
                     label = "SCORECARD",
@@ -254,6 +279,46 @@ fun MatchCard(
                 )
             }
         }
+    }
+}
+
+/**
+ * High-contrast gender badge:
+ * - Women ("W"): vibrant Pink (#FF79B0 on #3A1024 with #E91E63 border)
+ * - Men ("M"): clean Sky/Electric Blue (#38BDF8 on #0C2D48 with #1D5A8A border)
+ */
+@Composable
+fun GenderBadge(
+    isWomen: Boolean,
+    modifier: Modifier = Modifier,
+    fullLabel: Boolean = false
+) {
+    val bg = if (isWomen) WomenPinkContainer else MenBlueContainer
+    val border = if (isWomen) WomenPinkBorder.copy(alpha = 0.7f) else MenBlueBorder
+    val fg = if (isWomen) WomenPink else MenBlue
+    val label = if (fullLabel) {
+        if (isWomen) "WOMEN" else "MEN"
+    } else {
+        if (isWomen) "W" else "M"
+    }
+
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(5.dp))
+            .background(bg)
+            .border(width = 0.8.dp, color = border, shape = RoundedCornerShape(5.dp))
+            .padding(horizontal = if (fullLabel) 7.dp else 6.dp, vertical = 2.5.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall.copy(
+                fontSize = 10.sp,
+                fontWeight = FontWeight.ExtraBold,
+                letterSpacing = 0.3.sp
+            ),
+            color = fg
+        )
     }
 }
 
@@ -279,41 +344,25 @@ private fun CardActionLink(
 
 @Composable
 private fun TeamTabularRow(
+    teamName: String,
     teamCode: String,
     innings: List<InningScore>,
     isLive: Boolean
 ) {
     val latestInning = innings.lastOrNull()
     val previousInning = if (innings.size > 1) innings[innings.lastIndex - 1] else null
-    val accent = teamBadgeAccent(teamCode)
 
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        // Crisp circular team badge
-        Box(
-            modifier = Modifier
-                .size(30.dp)
-                .clip(CircleShape)
-                .background(accent.copy(alpha = 0.16f))
-                .border(1.dp, accent.copy(alpha = 0.45f), CircleShape),
-            contentAlignment = Alignment.Center
-        ) {
-            Text(
-                text = teamCode.take(4),
-                style = MaterialTheme.typography.labelSmall.copy(
-                    fontSize = if (teamCode.length >= 4) 7.5.sp else 8.5.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    letterSpacing = (-0.2).sp
-                ),
-                color = accent.copy(alpha = 0.95f),
-                maxLines = 1
-            )
-        }
+        TeamFlagBadge(
+            teamName = teamName,
+            teamCode = teamCode,
+            size = 30.dp
+        )
 
-        // Short team code (IND, AUS, ADS, MLS...)
         Text(
             text = teamCode,
             style = MaterialTheme.typography.titleMedium.copy(
@@ -325,7 +374,6 @@ private fun TeamTabularRow(
             modifier = Modifier.weight(1f)
         )
 
-        // Big bold tabular score + overs right-aligned (e.g., 167-5 (20))
         if (latestInning != null) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,

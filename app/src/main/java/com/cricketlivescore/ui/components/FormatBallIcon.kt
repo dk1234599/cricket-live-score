@@ -20,8 +20,17 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.EmojiEvents
+import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.Public
+import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -41,24 +50,41 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.cricketlivescore.data.model.FormatIconType
+import com.cricketlivescore.data.model.MatchCategory
 import com.cricketlivescore.ui.theme.BorderSubtle
 import com.cricketlivescore.ui.theme.LiveEmerald
 import com.cricketlivescore.ui.theme.SurfaceElevatedHigh
+import com.cricketlivescore.ui.theme.TextPrimary
+import kotlinx.coroutines.delay
 
 /**
- * Circular animated cricket format icon rendered via Compose Canvas:
- * - Red leather ball with white seam for Day Test matches
- * - Pink ball with dark seam for Day-Night / Pink-ball Test matches
- * - Crisp white ball with subtle dark seam for ODI matches
- * - Miniature cricket bat + white ball together for T20 / T20I / Leagues
+ * Single space-saving circular slot between the W/M gender badge and LIVE/format pill.
+ * Continuously alternates every 2.5s (smooth crossfade + scale + gentle Y-axis flip) between:
+ *  - State A: Clean white Globe (International) / Home (Domestic) / Trophy (League)
+ *  - State B: Format-specific Canvas icon (Red Test ball, Pink D/N Test ball, White ODI ball, T20 bat+ball)
+ *
+ * Also adds a gentle breathing glow ring on actively LIVE matches.
  */
 @Composable
 fun FormatBallIcon(
     iconType: FormatIconType,
+    category: MatchCategory,
     isLive: Boolean,
     modifier: Modifier = Modifier,
-    size: Dp = 24.dp
+    size: Dp = 24.dp,
+    staggerKey: String = ""
 ) {
+    var showFormatIcon by remember(staggerKey) { mutableStateOf(false) }
+
+    LaunchedEffect(staggerKey, iconType, category) {
+        val initialDelayMs = (kotlin.math.abs(staggerKey.hashCode()) % 5) * 180L
+        if (initialDelayMs > 0L) delay(initialDelayMs)
+        while (true) {
+            delay(2500L)
+            showFormatIcon = !showFormatIcon
+        }
+    }
+
     val glowColor = when (iconType) {
         FormatIconType.TEST_DAY -> Color(0xFFE03E4E)
         FormatIconType.TEST_DAY_NIGHT -> Color(0xFFFF6B9E)
@@ -71,8 +97,8 @@ fun FormatBallIcon(
     if (isLive) {
         val infiniteTransition = rememberInfiniteTransition(label = "format_icon_live")
         val animatedGlow by infiniteTransition.animateFloat(
-            initialValue = 0.22f,
-            targetValue = 0.72f,
+            initialValue = 0.24f,
+            targetValue = 0.78f,
             animationSpec = infiniteRepeatable(
                 animation = tween(durationMillis = 1500),
                 repeatMode = RepeatMode.Reverse
@@ -108,8 +134,15 @@ fun FormatBallIcon(
         spinAngle = 0f
     }
 
+    // Smooth gentle Y-axis flip synced with State A <-> State B alternation
+    val flipRotation by androidx.compose.animation.core.animateFloatAsState(
+        targetValue = if (showFormatIcon) 180f else 0f,
+        animationSpec = tween(durationMillis = 480),
+        label = "icon_flip_y"
+    )
+
     val borderColor = if (isLive) glowColor.copy(alpha = glowAlpha) else BorderSubtle
-    val desc = when (iconType) {
+    val desc = "${category.label} • " + when (iconType) {
         FormatIconType.TEST_DAY -> "Test match (red ball)"
         FormatIconType.TEST_DAY_NIGHT -> "Day-Night Test match (pink ball)"
         FormatIconType.ODI -> "ODI match (white ball)"
@@ -121,51 +154,69 @@ fun FormatBallIcon(
             .size(size)
             .clip(CircleShape)
             .background(SurfaceElevatedHigh)
-            .border(width = if (isLive) 1.25.dp else 1.dp, color = borderColor, shape = CircleShape)
+            .border(width = if (isLive) 1.3.dp else 1.dp, color = borderColor, shape = CircleShape)
+            .graphicsLayer {
+                rotationY = if (flipRotation <= 90f) flipRotation else 180f - flipRotation
+                cameraDistance = 12f * density
+            }
             .semantics { contentDescription = desc },
         contentAlignment = Alignment.Center
     ) {
         AnimatedContent(
-            targetState = iconType,
+            targetState = showFormatIcon,
             transitionSpec = {
-                (fadeIn(animationSpec = tween(260)) +
-                    scaleIn(initialScale = 0.7f, animationSpec = tween(260))) togetherWith
-                    (fadeOut(animationSpec = tween(200)) +
-                        scaleOut(targetScale = 0.7f, animationSpec = tween(200)))
+                (fadeIn(animationSpec = tween(320)) +
+                    scaleIn(initialScale = 0.72f, animationSpec = tween(320))) togetherWith
+                    (fadeOut(animationSpec = tween(240)) +
+                        scaleOut(targetScale = 0.72f, animationSpec = tween(240)))
             },
-            label = "format_icon_transition"
-        ) { currentType ->
-            Canvas(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(if (currentType == FormatIconType.T20_BAT_BALL) 3.dp else 4.dp)
-                    .graphicsLayer {
-                        rotationZ = spinAngle
+            label = "category_format_alternating"
+        ) { isFormatState ->
+            if (!isFormatState) {
+                // State A: Clean white category icon (Globe / Home / Trophy)
+                val catIcon = when (category) {
+                    MatchCategory.INTERNATIONAL -> Icons.Rounded.Public
+                    MatchCategory.DOMESTIC -> Icons.Rounded.Home
+                    MatchCategory.LEAGUE -> Icons.Rounded.EmojiEvents
+                }
+                Icon(
+                    imageVector = catIcon,
+                    contentDescription = null,
+                    tint = TextPrimary,
+                    modifier = Modifier.size((size.value * 0.62f).dp)
+                )
+            } else {
+                // State B: Format-specific cricket Canvas icon
+                Canvas(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(if (iconType == FormatIconType.T20_BAT_BALL) 3.dp else 4.dp)
+                        .graphicsLayer { rotationZ = spinAngle }
+                ) {
+                    when (iconType) {
+                        FormatIconType.TEST_DAY -> drawCricketBall(
+                            lightColor = Color(0xFFE03445),
+                            baseColor = Color(0xFFB31929),
+                            darkColor = Color(0xFF6B0B16),
+                            seamColor = Color(0xFFF6F7FB)
+                        )
+
+                        FormatIconType.TEST_DAY_NIGHT -> drawCricketBall(
+                            lightColor = Color(0xFFFF90B7),
+                            baseColor = Color(0xFFE84F86),
+                            darkColor = Color(0xFF9E1F4F),
+                            seamColor = Color(0xFF230E18)
+                        )
+
+                        FormatIconType.ODI -> drawCricketBall(
+                            lightColor = Color(0xFFFFFFFF),
+                            baseColor = Color(0xFFE4E9F2),
+                            darkColor = Color(0xFFAAB4C4),
+                            seamColor = Color(0xFF2D3645)
+                        )
+
+                        FormatIconType.T20_BAT_BALL -> drawBatAndBall()
                     }
-            ) {
-                when (currentType) {
-                    FormatIconType.TEST_DAY -> drawCricketBall(
-                        lightColor = Color(0xFFE03445),
-                        baseColor = Color(0xFFB31929),
-                        darkColor = Color(0xFF6B0B16),
-                        seamColor = Color(0xFFF6F7FB)
-                    )
-
-                    FormatIconType.TEST_DAY_NIGHT -> drawCricketBall(
-                        lightColor = Color(0xFFFF90B7),
-                        baseColor = Color(0xFFE84F86),
-                        darkColor = Color(0xFF9E1F4F),
-                        seamColor = Color(0xFF230E18)
-                    )
-
-                    FormatIconType.ODI -> drawCricketBall(
-                        lightColor = Color(0xFFFFFFFF),
-                        baseColor = Color(0xFFE4E9F2),
-                        darkColor = Color(0xFFAAB4C4),
-                        seamColor = Color(0xFF2D3645)
-                    )
-
-                    FormatIconType.T20_BAT_BALL -> drawBatAndBall()
                 }
             }
         }
@@ -181,7 +232,6 @@ private fun DrawScope.drawCricketBall(
     val radius = this.size.minDimension / 2f
     val center = Offset(this.size.width / 2f, this.size.height / 2f)
 
-    // 3D-style spherical radial gradient
     drawCircle(
         brush = Brush.radialGradient(
             colors = listOf(lightColor, baseColor, darkColor),
@@ -192,7 +242,6 @@ private fun DrawScope.drawCricketBall(
         center = center
     )
 
-    // Diagonal seam line + subtle stitched double curve
     rotate(degrees = -34f, pivot = center) {
         val seamOffset = radius * 0.16f
         val strokeWidth = (radius * 0.17f).coerceAtLeast(1.1f)
@@ -203,21 +252,12 @@ private fun DrawScope.drawCricketBall(
         }
         val lowerSeam = Path().apply {
             moveTo(center.x - radius * 0.92f, center.y + seamOffset)
-            quadraticTo(center.x, center.y + seamOffset * 0.0f, center.x + radius * 0.92f, center.y + seamOffset)
+            quadraticTo(center.x, center.y, center.x + radius * 0.92f, center.y + seamOffset)
         }
-        drawPath(
-            path = upperSeam,
-            color = seamColor,
-            style = Stroke(width = strokeWidth, cap = StrokeCap.Round)
-        )
-        drawPath(
-            path = lowerSeam,
-            color = seamColor.copy(alpha = 0.85f),
-            style = Stroke(width = strokeWidth * 0.85f, cap = StrokeCap.Round)
-        )
+        drawPath(upperSeam, color = seamColor, style = Stroke(width = strokeWidth, cap = StrokeCap.Round))
+        drawPath(lowerSeam, color = seamColor.copy(alpha = 0.85f), style = Stroke(width = strokeWidth * 0.85f, cap = StrokeCap.Round))
     }
 
-    // Specular highlight dot
     drawCircle(
         color = Color.White.copy(alpha = 0.28f),
         radius = radius * 0.2f,
@@ -229,14 +269,12 @@ private fun DrawScope.drawBatAndBall() {
     val w = this.size.width
     val h = this.size.height
 
-    // Angled wooden cricket bat
     rotate(degrees = 38f, pivot = Offset(w * 0.44f, h * 0.50f)) {
         val handleWidth = w * 0.14f
         val handleHeight = h * 0.30f
         val handleX = w * 0.37f
         val handleY = h * 0.08f
 
-        // Dark rubber grip handle
         drawRoundRect(
             color = Color(0xFF434E61),
             topLeft = Offset(handleX, handleY),
@@ -244,7 +282,6 @@ private fun DrawScope.drawBatAndBall() {
             cornerRadius = CornerRadius(handleWidth / 2f, handleWidth / 2f)
         )
 
-        // Willow blade
         val bladeWidth = w * 0.30f
         val bladeHeight = h * 0.54f
         val bladeX = w * 0.29f
@@ -259,7 +296,6 @@ private fun DrawScope.drawBatAndBall() {
             size = Size(bladeWidth, bladeHeight),
             cornerRadius = CornerRadius(w * 0.06f, w * 0.06f)
         )
-        // Subtle spine ridge
         drawLine(
             color = Color(0xFFAA7C44).copy(alpha = 0.65f),
             start = Offset(bladeX + bladeWidth / 2f, bladeY + h * 0.05f),
@@ -269,7 +305,6 @@ private fun DrawScope.drawBatAndBall() {
         )
     }
 
-    // Small crisp white cricket ball positioned near the lower right
     val ballRadius = w * 0.23f
     val ballCenter = Offset(w * 0.72f, h * 0.70f)
     drawCircle(
@@ -281,7 +316,6 @@ private fun DrawScope.drawBatAndBall() {
         radius = ballRadius,
         center = ballCenter
     )
-    // Subtle dark seam across the tiny white ball
     drawLine(
         color = Color(0xFF2D3645).copy(alpha = 0.85f),
         start = Offset(ballCenter.x - ballRadius * 0.68f, ballCenter.y - ballRadius * 0.45f),

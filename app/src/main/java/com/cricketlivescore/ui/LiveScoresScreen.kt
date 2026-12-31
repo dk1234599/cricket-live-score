@@ -1,5 +1,9 @@
 package com.cricketlivescore.ui
 
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
+import android.widget.Toast
 import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -23,6 +27,7 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.cricketlivescore.data.model.CricketMatch
 import com.cricketlivescore.data.model.DataSourceServer
@@ -30,8 +35,10 @@ import com.cricketlivescore.data.model.DetailTab
 import com.cricketlivescore.data.model.MainTab
 import com.cricketlivescore.data.model.MatchCategoryFilter
 import com.cricketlivescore.data.model.MatchesTab
+import com.cricketlivescore.overlay.FloatingScoreService
 import com.cricketlivescore.ui.components.CricketBottomNavBar
 import com.cricketlivescore.ui.components.MatchDetailSheet
+import com.cricketlivescore.ui.components.PlayerProfileSheet
 import com.cricketlivescore.ui.screens.HomeScreen
 import com.cricketlivescore.ui.screens.MatchesScreen
 import com.cricketlivescore.ui.screens.MoreScreen
@@ -51,19 +58,44 @@ fun LiveScoresScreen(
     onSelectMatchesTab: (MatchesTab) -> Unit,
     onSelectCategoryFilter: (MatchCategoryFilter) -> Unit,
     onSelectServer: (DataSourceServer) -> Unit,
+    onSearchPlayers: (String) -> Unit,
+    onPlayerClick: (playerId: String, playerName: String) -> Unit,
+    onDismissPlayerSheet: () -> Unit,
     onRefresh: () -> Unit,
     onRefreshNews: () -> Unit,
+    onRefreshScorecard: () -> Unit,
     onOpenMatch: (CricketMatch, DetailTab) -> Unit,
     onSelectDetailTab: (DetailTab) -> Unit,
     onDismissSheet: () -> Unit,
     onDismissErrorBanner: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
     val liveCount = uiState.countsByMatchesTab[MatchesTab.LIVE] ?: 0
     val isScoresBusy = uiState.isInitialLoading || uiState.isRefreshing
     val isNewsBusy = uiState.isNewsLoading || uiState.isNewsRefreshing
     val isBusy = if (uiState.activeMainTab == MainTab.NEWS) isNewsBusy else isScoresBusy
     val showRefreshButton = uiState.activeMainTab != MainTab.MORE
+
+    val handlePinLiveScore: (CricketMatch) -> Unit = { match ->
+        if (Settings.canDrawOverlays(context)) {
+            FloatingScoreService.startForMatch(context, match)
+            Toast.makeText(context, "Live score pinned! Drag pill anywhere.", Toast.LENGTH_SHORT).show()
+        } else {
+            Toast.makeText(
+                context,
+                "Allow 'Display over other apps' then tap Pin again.",
+                Toast.LENGTH_LONG
+            ).show()
+            runCatching {
+                val intent = Intent(
+                    Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                    Uri.parse("package:${context.packageName}")
+                )
+                context.startActivity(intent)
+            }
+        }
+    }
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -154,6 +186,7 @@ fun LiveScoresScreen(
                         uiState = uiState,
                         onRefresh = onRefresh,
                         onOpenMatch = onOpenMatch,
+                        onPinLiveScore = handlePinLiveScore,
                         onViewAllMatches = { onSelectMainTab(MainTab.MATCHES) },
                         onDismissErrorBanner = onDismissErrorBanner
                     )
@@ -164,6 +197,7 @@ fun LiveScoresScreen(
                         onSelectCategoryFilter = onSelectCategoryFilter,
                         onRefresh = onRefresh,
                         onOpenMatch = onOpenMatch,
+                        onPinLiveScore = handlePinLiveScore,
                         onDismissErrorBanner = onDismissErrorBanner
                     )
 
@@ -175,6 +209,8 @@ fun LiveScoresScreen(
                     MainTab.MORE -> MoreScreen(
                         uiState = uiState,
                         onSelectServer = onSelectServer,
+                        onSearchPlayers = onSearchPlayers,
+                        onPlayerClick = onPlayerClick,
                         onRefresh = onRefresh
                     )
                 }
@@ -186,8 +222,24 @@ fun LiveScoresScreen(
         MatchDetailSheet(
             match = uiState.selectedMatch,
             selectedTab = uiState.selectedDetailTab,
+            scorecard = uiState.selectedScorecard,
+            isScorecardLoading = uiState.isScorecardLoading,
+            scorecardError = uiState.scorecardError,
             onSelectTab = onSelectDetailTab,
+            onRefreshScorecard = onRefreshScorecard,
+            onPlayerClick = onPlayerClick,
+            onPinLiveScore = handlePinLiveScore,
             onDismiss = onDismissSheet
+        )
+    }
+
+    if (uiState.selectedPlayerName != null) {
+        PlayerProfileSheet(
+            playerName = uiState.selectedPlayerName,
+            profile = uiState.selectedPlayerProfile,
+            isLoading = uiState.isPlayerLoading,
+            error = uiState.playerError,
+            onDismiss = onDismissPlayerSheet
         )
     }
 }
@@ -214,6 +266,6 @@ private fun buildTopSubtitle(uiState: CricketUiState): String {
                 "Google News & ESPNcricinfo RSS"
             }
         }
-        MainTab.MORE -> "Servers, quota & about"
+        MainTab.MORE -> "Servers, stats, quota & about"
     }
 }

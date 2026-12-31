@@ -59,6 +59,7 @@ fun HomeScreen(
     uiState: CricketUiState,
     onRefresh: () -> Unit,
     onOpenMatch: (CricketMatch, DetailTab) -> Unit,
+    onPinLiveScore: (CricketMatch) -> Unit,
     onViewAllMatches: () -> Unit,
     onDismissErrorBanner: () -> Unit,
     modifier: Modifier = Modifier
@@ -152,7 +153,8 @@ fun HomeScreen(
                                 MatchCard(
                                     match = featured[page],
                                     isCarousel = true,
-                                    onOpenDetail = { tab -> onOpenMatch(featured[page], tab) }
+                                    onOpenDetail = { tab -> onOpenMatch(featured[page], tab) },
+                                    onPinLiveScore = onPinLiveScore
                                 )
                             }
 
@@ -184,6 +186,7 @@ fun HomeScreen(
                         MatchCard(
                             match = match,
                             onOpenDetail = { tab -> onOpenMatch(match, tab) },
+                            onPinLiveScore = onPinLiveScore,
                             modifier = Modifier.padding(horizontal = 16.dp)
                         )
                     }

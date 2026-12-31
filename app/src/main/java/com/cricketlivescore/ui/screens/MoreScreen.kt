@@ -63,6 +63,8 @@ import com.cricketlivescore.ui.theme.TextSecondary
 fun MoreScreen(
     uiState: CricketUiState,
     onSelectServer: (DataSourceServer) -> Unit,
+    onSearchPlayers: (String) -> Unit,
+    onPlayerClick: (playerId: String, playerName: String) -> Unit,
     onRefresh: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -326,6 +328,16 @@ fun MoreScreen(
             )
         }
 
+        // Stats & Player Search Hub
+        com.cricketlivescore.ui.components.StatsHubSection(
+            searchResults = uiState.playerSearchResults,
+            isSearching = uiState.isSearchingPlayers,
+            searchError = uiState.playerSearchError,
+            hasSearched = uiState.hasSearchedPlayers,
+            onSearch = onSearchPlayers,
+            onPlayerClick = onPlayerClick
+        )
+
         // Theme & Privacy Info
         Text(
             text = "ABOUT",
@@ -351,7 +363,7 @@ fun MoreScreen(
             MoreInfoRow(
                 icon = Icons.Rounded.Shield,
                 title = "Privacy",
-                value = "Zero ads • Zero analytics • INTERNET only"
+                value = "Zero ads • Zero analytics • Optional Overlay for Pin"
             )
             HorizontalDivider(color = BorderSubtle, thickness = 0.75.dp)
             MoreInfoRow(

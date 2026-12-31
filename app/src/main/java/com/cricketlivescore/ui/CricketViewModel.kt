@@ -10,6 +10,7 @@ import com.cricketlivescore.data.model.DataSourceServer
 import com.cricketlivescore.data.model.DetailTab
 import com.cricketlivescore.data.model.MainTab
 import com.cricketlivescore.data.model.MatchCategoryFilter
+import com.cricketlivescore.data.model.MatchLifecycle
 import com.cricketlivescore.data.model.MatchesTab
 import com.cricketlivescore.data.model.NewsFeedResult
 import com.cricketlivescore.data.repository.CricketRepository
@@ -30,8 +31,8 @@ private object EmptyNewsRepository : CricketNewsRepository {
 /**
  * Holds UI state for the Cricbuzz-inspired OLED Cricket Live app.
  *
- * Strictly performs manual refreshes (plus repository TTL caching) to stay within
- * CricAPI's free 100 hits/day quota. News RSS loads lazily on first visit to the News tab.
+ * Strictly quota-safe: manual refresh + TTL caching across matches, full scorecards,
+ * player searches, player profiles, and lazy RSS news loading.
  */
 class CricketViewModel(
     private val repository: CricketRepository,
@@ -67,7 +68,6 @@ class CricketViewModel(
     fun selectServer(server: DataSourceServer) {
         if (_uiState.value.selectedServer == server) return
         _uiState.update { it.copy(selectedServer = server) }
-        // Uses repository cache first to avoid unnecessary quota hits when toggling servers
         refresh(isUserInitiated = true, forceRefresh = false)
     }
 
@@ -75,7 +75,141 @@ class CricketViewModel(
         _uiState.update {
             it.copy(
                 selectedMatch = match,
-                selectedDetailTab = initialTab
+                selectedDetailTab = initialTab,
+                selectedScorecard = null,
+                scorecardError = null,
+                isScorecardLoading = true
+            )
+        }
+        loadScorecardForMatch(match, forceRefresh = false)
+    }
+
+    fun refreshScorecard() {
+        val match = _uiState.value.selectedMatch ?: return
+        loadScorecardForMatch(match, forceRefresh = true)
+    }
+
+    private fun loadScorecardForMatch(match: CricketMatch, forceRefresh: Boolean) {
+        _uiState.update { it.copy(isScorecardLoading = true, scorecardError = null) }
+        viewModelScope.launch {
+            when (
+                val result = repository.getMatchScorecard(
+                    matchId = match.id,
+                    isLive = match.lifecycle == MatchLifecycle.LIVE,
+                    forceRefresh = forceRefresh
+                )
+            ) {
+                is ApiResult.Success -> {
+                    if (_uiState.value.selectedMatch?.id == match.id) {
+                        _uiState.update {
+                            it.copy(
+                                selectedScorecard = result.value,
+                                isScorecardLoading = false,
+                                scorecardError = null,
+                                quota = result.value.quota ?: it.quota
+                            )
+                        }
+                    }
+                }
+                is ApiResult.Error -> {
+                    if (_uiState.value.selectedMatch?.id == match.id) {
+                        _uiState.update {
+                            it.copy(
+                                isScorecardLoading = false,
+                                scorecardError = result.error.message
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    fun searchPlayers(query: String) {
+        val clean = query.trim()
+        if (clean.length < 2) return
+        _uiState.update {
+            it.copy(
+                isSearchingPlayers = true,
+                playerSearchError = null,
+                hasSearchedPlayers = true
+            )
+        }
+        viewModelScope.launch {
+            when (val result = repository.searchPlayers(clean)) {
+                is ApiResult.Success -> {
+                    _uiState.update {
+                        it.copy(
+                            playerSearchResults = result.value,
+                            isSearchingPlayers = false,
+                            playerSearchError = null
+                        )
+                    }
+                }
+                is ApiResult.Error -> {
+                    _uiState.update {
+                        it.copy(
+                            isSearchingPlayers = false,
+                            playerSearchError = result.error.message
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    fun openPlayer(playerId: String, playerName: String) {
+        _uiState.update {
+            it.copy(
+                selectedPlayerName = playerName,
+                selectedPlayerProfile = null,
+                playerError = null,
+                isPlayerLoading = playerId.isNotBlank()
+            )
+        }
+        if (playerId.isBlank()) {
+            _uiState.update {
+                it.copy(
+                    isPlayerLoading = false,
+                    playerError = "Detailed CricAPI stats ID unavailable for this player. Open external stats below."
+                )
+            }
+            return
+        }
+        viewModelScope.launch {
+            when (val result = repository.getPlayerInfo(playerId)) {
+                is ApiResult.Success -> {
+                    if (_uiState.value.selectedPlayerName == playerName) {
+                        _uiState.update {
+                            it.copy(
+                                selectedPlayerProfile = result.value,
+                                isPlayerLoading = false,
+                                playerError = null
+                            )
+                        }
+                    }
+                }
+                is ApiResult.Error -> {
+                    if (_uiState.value.selectedPlayerName == playerName) {
+                        _uiState.update {
+                            it.copy(
+                                isPlayerLoading = false,
+                                playerError = result.error.message
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    fun dismissPlayerSheet() {
+        _uiState.update {
+            it.copy(
+                selectedPlayerName = null,
+                selectedPlayerProfile = null,
+                isPlayerLoading = false,
+                playerError = null
             )
         }
     }
@@ -85,7 +219,14 @@ class CricketViewModel(
     }
 
     fun dismissMatchSheet() {
-        _uiState.update { it.copy(selectedMatch = null) }
+        _uiState.update {
+            it.copy(
+                selectedMatch = null,
+                selectedScorecard = null,
+                isScorecardLoading = false,
+                scorecardError = null
+            )
+        }
     }
 
     fun dismissErrorBanner() {

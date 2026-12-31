@@ -57,6 +57,7 @@ fun MatchesScreen(
     onSelectCategoryFilter: (MatchCategoryFilter) -> Unit,
     onRefresh: () -> Unit,
     onOpenMatch: (CricketMatch, DetailTab) -> Unit,
+    onPinLiveScore: (CricketMatch) -> Unit,
     onDismissErrorBanner: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -224,7 +225,8 @@ fun MatchesScreen(
                         ) { match ->
                             MatchCard(
                                 match = match,
-                                onOpenDetail = { tab -> onOpenMatch(match, tab) }
+                                onOpenDetail = { tab -> onOpenMatch(match, tab) },
+                                onPinLiveScore = onPinLiveScore
                             )
                         }
                     }

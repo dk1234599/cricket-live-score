@@ -3,7 +3,13 @@ package com.cricketlivescore.data.api
 import com.cricketlivescore.data.model.CricScoreResponse
 import com.cricketlivescore.data.model.CricketApiResponse
 import com.cricketlivescore.data.model.CricketMatch
+import com.cricketlivescore.data.model.MatchScorecard
+import com.cricketlivescore.data.model.MatchScorecardResponse
 import com.cricketlivescore.data.model.MatchesResult
+import com.cricketlivescore.data.model.PlayerInfoResponse
+import com.cricketlivescore.data.model.PlayerProfile
+import com.cricketlivescore.data.model.PlayerSearchItem
+import com.cricketlivescore.data.model.PlayerSearchResponse
 import com.cricketlivescore.data.model.QuotaInfo
 import com.cricketlivescore.data.model.isQuotaExceededMessage
 import com.cricketlivescore.data.model.sortMatchesSmartly
@@ -172,6 +178,203 @@ class CricketApiClient(
             )
         }
     }
+
+    /**
+     * Fetches complete match scorecard from `/v1/match_scorecard?apikey={KEY}&id={MATCH_ID}`.
+     */
+    suspend fun fetchMatchScorecard(matchId: String): ApiResult<MatchScorecard> =
+        withContext(Dispatchers.IO) {
+            val cleanKey = apiKey.trim()
+            if (cleanKey.isEmpty()) {
+                return@withContext ApiResult.Error(ApiError.MissingApiKey)
+            }
+            if (matchId.isBlank()) {
+                return@withContext ApiResult.Error(ApiError.ApiFailure("Invalid match ID."))
+            }
+
+            val url = baseUrl.newBuilder()
+                .addPathSegments("v1/match_scorecard")
+                .addQueryParameter("apikey", cleanKey)
+                .addQueryParameter("id", matchId.trim())
+                .build()
+
+            val request = Request.Builder()
+                .url(url)
+                .get()
+                .header("Accept", "application/json")
+                .build()
+
+            try {
+                httpClient.newCall(request).execute().use { response ->
+                    val body = response.body?.string().orEmpty()
+                    val httpError = checkHttpFailure(response.code, response.isSuccessful, body)
+                    if (httpError != null) return@withContext ApiResult.Error(httpError)
+
+                    val parsed = try {
+                        json.decodeFromString<MatchScorecardResponse>(body)
+                    } catch (_: SerializationException) {
+                        return@withContext ApiResult.Error(
+                            ApiError.ParseError("Unable to parse full match scorecard response.")
+                        )
+                    }
+
+                    val quota = parsed.info?.let { info ->
+                        val today = info.hitsToday
+                        val limit = info.hitsLimit
+                        if (today != null && limit != null) QuotaInfo(today, limit) else null
+                    }
+
+                    if (!parsed.status.equals("success", ignoreCase = true)) {
+                        return@withContext ApiResult.Error(
+                            buildStatusError(parsed.status, parsed.reason, quota)
+                        )
+                    }
+
+                    val data = parsed.data
+                        ?: return@withContext ApiResult.Error(
+                            ApiError.ApiFailure("Scorecard data is not available for this match yet.")
+                        )
+
+                    ApiResult.Success(data.toDomain(quota = quota))
+                }
+            } catch (_: IOException) {
+                ApiResult.Error(
+                    ApiError.NetworkError("Unable to load scorecard. Check your internet connection.")
+                )
+            }
+        }
+
+    /**
+     * Searches players via `/v1/players?apikey={KEY}&offset=0&search={QUERY}`.
+     */
+    suspend fun searchPlayers(query: String): ApiResult<List<PlayerSearchItem>> =
+        withContext(Dispatchers.IO) {
+            val cleanKey = apiKey.trim()
+            if (cleanKey.isEmpty()) {
+                return@withContext ApiResult.Error(ApiError.MissingApiKey)
+            }
+            val cleanQuery = query.trim()
+            if (cleanQuery.length < 2) {
+                return@withContext ApiResult.Success(emptyList())
+            }
+
+            val url = baseUrl.newBuilder()
+                .addPathSegments("v1/players")
+                .addQueryParameter("apikey", cleanKey)
+                .addQueryParameter("offset", "0")
+                .addQueryParameter("search", cleanQuery)
+                .build()
+
+            val request = Request.Builder()
+                .url(url)
+                .get()
+                .header("Accept", "application/json")
+                .build()
+
+            try {
+                httpClient.newCall(request).execute().use { response ->
+                    val body = response.body?.string().orEmpty()
+                    val httpError = checkHttpFailure(response.code, response.isSuccessful, body)
+                    if (httpError != null) return@withContext ApiResult.Error(httpError)
+
+                    val parsed = try {
+                        json.decodeFromString<PlayerSearchResponse>(body)
+                    } catch (_: SerializationException) {
+                        return@withContext ApiResult.Error(
+                            ApiError.ParseError("Unable to parse player search response.")
+                        )
+                    }
+
+                    val quota = parsed.info?.let { info ->
+                        val today = info.hitsToday
+                        val limit = info.hitsLimit
+                        if (today != null && limit != null) QuotaInfo(today, limit) else null
+                    }
+
+                    if (!parsed.status.equals("success", ignoreCase = true)) {
+                        return@withContext ApiResult.Error(
+                            buildStatusError(parsed.status, parsed.reason, quota)
+                        )
+                    }
+
+                    val players = parsed.data.orEmpty().mapNotNull { item ->
+                        if (item.id.isBlank() || item.name.isBlank()) null
+                        else PlayerSearchItem(
+                            id = item.id,
+                            name = item.name.trim(),
+                            country = item.country?.trim().orEmpty()
+                        )
+                    }
+                    ApiResult.Success(players)
+                }
+            } catch (_: IOException) {
+                ApiResult.Error(
+                    ApiError.NetworkError("Unable to search players. Check your internet connection.")
+                )
+            }
+        }
+
+    /**
+     * Fetches player bio & career stats via `/v1/players_info?apikey={KEY}&id={PLAYER_ID}`.
+     */
+    suspend fun fetchPlayerInfo(playerId: String): ApiResult<PlayerProfile> =
+        withContext(Dispatchers.IO) {
+            val cleanKey = apiKey.trim()
+            if (cleanKey.isEmpty()) {
+                return@withContext ApiResult.Error(ApiError.MissingApiKey)
+            }
+
+            val url = baseUrl.newBuilder()
+                .addPathSegments("v1/players_info")
+                .addQueryParameter("apikey", cleanKey)
+                .addQueryParameter("id", playerId.trim())
+                .build()
+
+            val request = Request.Builder()
+                .url(url)
+                .get()
+                .header("Accept", "application/json")
+                .build()
+
+            try {
+                httpClient.newCall(request).execute().use { response ->
+                    val body = response.body?.string().orEmpty()
+                    val httpError = checkHttpFailure(response.code, response.isSuccessful, body)
+                    if (httpError != null) return@withContext ApiResult.Error(httpError)
+
+                    val parsed = try {
+                        json.decodeFromString<PlayerInfoResponse>(body)
+                    } catch (_: SerializationException) {
+                        return@withContext ApiResult.Error(
+                            ApiError.ParseError("Unable to parse player profile response.")
+                        )
+                    }
+
+                    val quota = parsed.info?.let { info ->
+                        val today = info.hitsToday
+                        val limit = info.hitsLimit
+                        if (today != null && limit != null) QuotaInfo(today, limit) else null
+                    }
+
+                    if (!parsed.status.equals("success", ignoreCase = true)) {
+                        return@withContext ApiResult.Error(
+                            buildStatusError(parsed.status, parsed.reason, quota)
+                        )
+                    }
+
+                    val data = parsed.data
+                        ?: return@withContext ApiResult.Error(
+                            ApiError.ApiFailure("Player profile not found.")
+                        )
+
+                    ApiResult.Success(data.toDomain())
+                }
+            } catch (_: IOException) {
+                ApiResult.Error(
+                    ApiError.NetworkError("Unable to load player profile. Check your internet connection.")
+                )
+            }
+        }
 
     private data class PageData(
         val matches: List<CricketMatch>,

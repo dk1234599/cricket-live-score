@@ -34,8 +34,14 @@ val FormatTestContainer = Color(0xFF2A2112)
 val FormatOdiViolet = Color(0xFFB79CFF)
 val FormatOdiContainer = Color(0xFF211A36)
 
-val WomenPink = Color(0xFFF58FB8)
-val WomenPinkContainer = Color(0xFF2E1723)
+// High-contrast gender badges (WCAG >= 6:1 on OLED dark cards)
+val WomenPink = Color(0xFFFF79B0)
+val WomenPinkContainer = Color(0xFF3A1024)
+val WomenPinkBorder = Color(0xFFE91E63)
+
+val MenBlue = Color(0xFF38BDF8)
+val MenBlueContainer = Color(0xFF0C2D48)
+val MenBlueBorder = Color(0xFF1D5A8A)
 
 val StatusUpcomingText = Color(0xFF9FB0C9)
 val StatusUpcomingContainer = Color(0xFF1B212D)
