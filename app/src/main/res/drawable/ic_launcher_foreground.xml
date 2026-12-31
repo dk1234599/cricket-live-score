@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Subtle inner OLED card ring -->
+    <path
+        android:fillColor="#161A22"
+        android:pathData="M54,22a32,32 0 1,0 0,64a32,32 0 1,0 0,-64z" />
+    <!-- Cricket ball body in crisp pitch emerald -->
+    <path
+        android:fillColor="#2EE59D"
+        android:pathData="M54,30a24,24 0 1,0 0,48a24,24 0 1,0 0,-48z" />
+    <!-- Seam stitch arcs -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#0B0D10"
+        android:strokeWidth="2.4"
+        android:strokeLineCap="round"
+        android:pathData="M39,36 Q54,54 39,72" />
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#0B0D10"
+        android:strokeWidth="2.4"
+        android:strokeLineCap="round"
+        android:pathData="M69,36 Q54,54 69,72" />
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#0B0D10"
+        android:strokeWidth="1.6"
+        android:strokeLineCap="round"
+        android:pathData="M43,39 L47,42 M46,48 L50,51 M46,60 L50,57 M43,69 L47,66" />
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#0B0D10"
+        android:strokeWidth="1.6"
+        android:strokeLineCap="round"
+        android:pathData="M65,39 L61,42 M62,48 L58,51 M62,60 L58,57 M65,69 L61,66" />
+</vector>

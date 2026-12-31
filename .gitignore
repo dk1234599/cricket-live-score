@@ -1,0 +1,23 @@
+# Gradle
+.gradle/
+build/
+!gradle/wrapper/gradle-wrapper.jar
+
+# Android / Local
+local.properties
+*.iml
+.idea/
+captures/
+.externalNativeBuild/
+.cxx/
+*.keystore
+*.jks
+
+# APKs & Logs
+*.apk
+*.aab
+*.log
+
+# OS
+.DS_Store
+Thumbs.db
