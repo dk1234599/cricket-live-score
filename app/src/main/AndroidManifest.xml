@@ -34,6 +34,19 @@
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="Displays user-pinned floating live cricket score pill overlay" />
         </service>
+
+        <receiver
+            android:name=".widget.CricketAppWidgetProvider"
+            android:exported="true"
+            android:label="Cricket Live Score">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="com.cricketlivescore.widget.ACTION_REFRESH" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/cricket_widget_info" />
+        </receiver>
     </application>
 
 </manifest>

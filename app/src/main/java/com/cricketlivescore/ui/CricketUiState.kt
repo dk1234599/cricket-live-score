@@ -12,6 +12,8 @@ import com.cricketlivescore.data.model.NewsArticle
 import com.cricketlivescore.data.model.PlayerProfile
 import com.cricketlivescore.data.model.PlayerSearchItem
 import com.cricketlivescore.data.model.QuotaInfo
+import com.cricketlivescore.data.model.ReactionItem
+import com.cricketlivescore.data.model.ReactionPlatform
 import com.cricketlivescore.data.model.filterAndSortMatchesForTab
 import com.cricketlivescore.data.model.sortMatchesSmartly
 
@@ -45,6 +47,13 @@ data class CricketUiState(
     val quota: QuotaInfo? = null,
     val lastUpdatedLabel: String? = null,
     val referenceTimeMillis: Long = System.currentTimeMillis(),
+    // Reactions state
+    val reactionItems: List<ReactionItem> = emptyList(),
+    val reactionsFailedPlatforms: List<ReactionPlatform> = emptyList(),
+    val isReactionsLoading: Boolean = false,
+    val isReactionsRefreshing: Boolean = false,
+    val reactionsError: String? = null,
+    val reactionsLastUpdatedLabel: String? = null,
     // News state
     val newsArticles: List<NewsArticle> = emptyList(),
     val newsLoadedSources: List<String> = emptyList(),
@@ -56,6 +65,9 @@ data class CricketUiState(
 ) {
     val hasData: Boolean
         get() = matches.isNotEmpty()
+
+    val hasReactionsData: Boolean
+        get() = reactionItems.isNotEmpty()
 
     val hasNewsData: Boolean
         get() = newsArticles.isNotEmpty()

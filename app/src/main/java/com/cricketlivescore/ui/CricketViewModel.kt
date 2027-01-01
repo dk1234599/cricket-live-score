@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.cricketlivescore.data.api.ApiResult
 import com.cricketlivescore.data.api.CricketNewsRepository
+import com.cricketlivescore.data.api.CricketReactionsRepository
 import com.cricketlivescore.data.model.CricketMatch
 import com.cricketlivescore.data.model.DataSourceServer
 import com.cricketlivescore.data.model.DetailTab
@@ -13,6 +14,7 @@ import com.cricketlivescore.data.model.MatchCategoryFilter
 import com.cricketlivescore.data.model.MatchLifecycle
 import com.cricketlivescore.data.model.MatchesTab
 import com.cricketlivescore.data.model.NewsFeedResult
+import com.cricketlivescore.data.model.ReactionFeedResult
 import com.cricketlivescore.data.repository.CricketRepository
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -28,15 +30,16 @@ private object EmptyNewsRepository : CricketNewsRepository {
         ApiResult.Success(NewsFeedResult(emptyList(), emptyList(), emptyList()))
 }
 
-/**
- * Holds UI state for the Cricbuzz-inspired OLED Cricket Live app.
- *
- * Strictly quota-safe: manual refresh + TTL caching across matches, full scorecards,
- * player searches, player profiles, and lazy RSS news loading.
- */
+private object EmptyReactionsRepository : CricketReactionsRepository {
+    override suspend fun fetchReactions(forceRefresh: Boolean): ApiResult<ReactionFeedResult> =
+        ApiResult.Success(ReactionFeedResult(emptyList(), emptyList(), emptyList()))
+}
+
 class CricketViewModel(
     private val repository: CricketRepository,
     private val newsRepository: CricketNewsRepository = EmptyNewsRepository,
+    private val reactionsRepository: CricketReactionsRepository = EmptyReactionsRepository,
+    private val onMatchesSynced: (List<CricketMatch>) -> Unit = {},
     private val timeFormatter: () -> String = ::defaultTimeLabel,
     private val clockMillis: () -> Long = { System.currentTimeMillis() }
 ) : ViewModel() {
@@ -45,6 +48,7 @@ class CricketViewModel(
     val uiState: StateFlow<CricketUiState> = _uiState.asStateFlow()
 
     private var hasAttemptedNewsLoad = false
+    private var hasAttemptedReactionsLoad = false
 
     init {
         refresh(isUserInitiated = false)
@@ -54,6 +58,9 @@ class CricketViewModel(
         _uiState.update { it.copy(activeMainTab = tab) }
         if (tab == MainTab.NEWS && !hasAttemptedNewsLoad) {
             refreshNews(forceRefresh = false)
+        }
+        if (tab == MainTab.REACTIONS && !hasAttemptedReactionsLoad) {
+            refreshReactions(forceRefresh = false)
         }
     }
 
@@ -252,6 +259,7 @@ class CricketViewModel(
             when (val result = repository.getCurrentMatches(server = server, forceRefresh = forceRefresh)) {
                 is ApiResult.Success -> {
                     val refreshedMatches = result.value.matches
+                    onMatchesSynced(refreshedMatches)
                     val refreshedSelected = _uiState.value.selectedMatch?.let { currentSelected ->
                         refreshedMatches.firstOrNull { it.id == currentSelected.id }
                     }
@@ -282,6 +290,46 @@ class CricketViewModel(
                             isRefreshing = false,
                             error = result.error,
                             referenceTimeMillis = clockMillis()
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    fun refreshReactions(forceRefresh: Boolean = true) {
+        val current = _uiState.value
+        if (current.isReactionsLoading || current.isReactionsRefreshing) return
+        hasAttemptedReactionsLoad = true
+
+        _uiState.update { state ->
+            state.copy(
+                isReactionsLoading = !state.hasReactionsData,
+                isReactionsRefreshing = state.hasReactionsData,
+                reactionsError = if (state.hasReactionsData) state.reactionsError else null
+            )
+        }
+
+        viewModelScope.launch {
+            when (val result = reactionsRepository.fetchReactions(forceRefresh = forceRefresh)) {
+                is ApiResult.Success -> {
+                    _uiState.update {
+                        it.copy(
+                            reactionItems = result.value.items,
+                            reactionsFailedPlatforms = result.value.failedPlatforms,
+                            isReactionsLoading = false,
+                            isReactionsRefreshing = false,
+                            reactionsError = null,
+                            reactionsLastUpdatedLabel = timeFormatter()
+                        )
+                    }
+                }
+                is ApiResult.Error -> {
+                    _uiState.update {
+                        it.copy(
+                            isReactionsLoading = false,
+                            isReactionsRefreshing = false,
+                            reactionsError = result.error.message
                         )
                     }
                 }
@@ -333,13 +381,17 @@ class CricketViewModel(
 
     class Factory(
         private val repository: CricketRepository,
-        private val newsRepository: CricketNewsRepository
+        private val newsRepository: CricketNewsRepository,
+        private val reactionsRepository: CricketReactionsRepository,
+        private val onMatchesSynced: (List<CricketMatch>) -> Unit = {}
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
             return CricketViewModel(
                 repository = repository,
-                newsRepository = newsRepository
+                newsRepository = newsRepository,
+                reactionsRepository = reactionsRepository,
+                onMatchesSynced = onMatchesSynced
             ) as T
         }
     }

@@ -98,7 +98,7 @@ fun StatsHubSection(
                 OutlinedTextField(
                     value = query,
                     onValueChange = { query = it },
-                    placeholder = { Text("Search player (e.g. Kohli, Cum...)", fontSize = 13.sp) },
+                    placeholder = { Text("Search player (e.g., Kohli)", fontSize = 13.sp, maxLines = 1) },
                     leadingIcon = {
                         Icon(Icons.Rounded.Search, contentDescription = null, tint = TextMuted, modifier = Modifier.size(18.dp))
                     },

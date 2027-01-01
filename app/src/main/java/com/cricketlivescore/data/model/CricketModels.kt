@@ -140,6 +140,7 @@ enum class MatchesTab(val label: String) {
 enum class MainTab(val label: String) {
     HOME("Home"),
     MATCHES("Matches"),
+    REACTIONS("Reactions"),
     NEWS("News"),
     MORE("More")
 }

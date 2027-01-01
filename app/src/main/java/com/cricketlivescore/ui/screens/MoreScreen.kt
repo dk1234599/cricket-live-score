@@ -26,6 +26,7 @@ import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material.icons.rounded.Widgets
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -40,6 +41,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -68,6 +70,7 @@ fun MoreScreen(
     onRefresh: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
     val isBusy = uiState.isInitialLoading || uiState.isRefreshing
     val hasApiKey = BuildConfig.CRICKET_API_KEY.isNotBlank()
 
@@ -338,6 +341,13 @@ fun MoreScreen(
             onPlayerClick = onPlayerClick
         )
 
+        // Home Screen Widget quick pin
+        OutlinedButtonWithPin(
+            onClick = {
+                com.cricketlivescore.widget.CricketAppWidgetProvider.requestPinWidget(context)
+            }
+        )
+
         // Theme & Privacy Info
         Text(
             text = "ABOUT",
@@ -380,20 +390,63 @@ fun MoreScreen(
         }
 
         Spacer(modifier = Modifier.height(6.dp))
+        val creditGradient = androidx.compose.ui.graphics.Brush.linearGradient(
+            colors = listOf(
+                androidx.compose.ui.graphics.Color(0xFFFF7E5F), // Saffron/Coral
+                androidx.compose.ui.graphics.Color(0xFF2EE59D), // Emerald
+                androidx.compose.ui.graphics.Color(0xFF38BDF8), // Cyan
+                androidx.compose.ui.graphics.Color(0xFFA78BFA)  // Violet
+            )
+        )
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(vertical = 12.dp),
+                .padding(vertical = 14.dp),
             contentAlignment = Alignment.Center
         ) {
             Text(
-                text = "Thought and designed by Dharam Karhana",
-                style = MaterialTheme.typography.bodySmall.copy(
-                    fontWeight = FontWeight.Medium,
-                    letterSpacing = 0.2.sp
+                text = "Made with Love by Dharam Karhana \uD83C\uDDEE\uD83C\uDDF3",
+                style = MaterialTheme.typography.bodyMedium.copy(
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 13.5.sp,
+                    letterSpacing = 0.3.sp,
+                    brush = creditGradient
                 ),
-                color = TextMuted,
                 textAlign = TextAlign.Center
+            )
+        }
+    }
+}
+
+@Composable
+private fun OutlinedButtonWithPin(onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(LiveEmeraldContainer)
+            .border(1.dp, LiveEmeraldBorder, RoundedCornerShape(16.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Icon(
+            imageVector = androidx.compose.material.icons.Icons.Rounded.Widgets,
+            contentDescription = null,
+            tint = LiveEmerald,
+            modifier = Modifier.size(22.dp)
+        )
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = "Pin to Home Screen",
+                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                color = LiveEmerald
+            )
+            Text(
+                text = "Add the dark OLED live score widget to your launcher",
+                style = MaterialTheme.typography.bodySmall,
+                color = TextSecondary
             )
         }
     }

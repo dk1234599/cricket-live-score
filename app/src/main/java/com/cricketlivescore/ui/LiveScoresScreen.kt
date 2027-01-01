@@ -36,6 +36,7 @@ import com.cricketlivescore.data.model.MainTab
 import com.cricketlivescore.data.model.MatchCategoryFilter
 import com.cricketlivescore.data.model.MatchesTab
 import com.cricketlivescore.overlay.FloatingScoreService
+import com.cricketlivescore.ui.components.AnimatedCricketLogo
 import com.cricketlivescore.ui.components.CricketBottomNavBar
 import com.cricketlivescore.ui.components.MatchDetailSheet
 import com.cricketlivescore.ui.components.PlayerProfileSheet
@@ -43,6 +44,7 @@ import com.cricketlivescore.ui.screens.HomeScreen
 import com.cricketlivescore.ui.screens.MatchesScreen
 import com.cricketlivescore.ui.screens.MoreScreen
 import com.cricketlivescore.ui.screens.NewsScreen
+import com.cricketlivescore.ui.screens.ReactionsScreen
 import com.cricketlivescore.ui.theme.BorderSubtle
 import com.cricketlivescore.ui.theme.LiveEmerald
 import com.cricketlivescore.ui.theme.OledBackground
@@ -62,6 +64,7 @@ fun LiveScoresScreen(
     onPlayerClick: (playerId: String, playerName: String) -> Unit,
     onDismissPlayerSheet: () -> Unit,
     onRefresh: () -> Unit,
+    onRefreshReactions: () -> Unit,
     onRefreshNews: () -> Unit,
     onRefreshScorecard: () -> Unit,
     onOpenMatch: (CricketMatch, DetailTab) -> Unit,
@@ -73,8 +76,13 @@ fun LiveScoresScreen(
     val context = LocalContext.current
     val liveCount = uiState.countsByMatchesTab[MatchesTab.LIVE] ?: 0
     val isScoresBusy = uiState.isInitialLoading || uiState.isRefreshing
+    val isReactionsBusy = uiState.isReactionsLoading || uiState.isReactionsRefreshing
     val isNewsBusy = uiState.isNewsLoading || uiState.isNewsRefreshing
-    val isBusy = if (uiState.activeMainTab == MainTab.NEWS) isNewsBusy else isScoresBusy
+    val isBusy = when (uiState.activeMainTab) {
+        MainTab.NEWS -> isNewsBusy
+        MainTab.REACTIONS -> isReactionsBusy
+        else -> isScoresBusy
+    }
     val showRefreshButton = uiState.activeMainTab != MainTab.MORE
 
     val handlePinLiveScore: (CricketMatch) -> Unit = { match ->
@@ -108,16 +116,21 @@ fun LiveScoresScreen(
                 ),
                 title = {
                     Column {
-                        Text(
-                            text = when (uiState.activeMainTab) {
-                                MainTab.HOME -> "Cricket Live"
-                                MainTab.MATCHES -> "Matches"
-                                MainTab.NEWS -> "News"
-                                MainTab.MORE -> "More"
-                            },
-                            style = MaterialTheme.typography.headlineSmall,
-                            color = TextPrimary
-                        )
+                        if (uiState.activeMainTab == MainTab.HOME) {
+                            AnimatedCricketLogo()
+                        } else {
+                            Text(
+                                text = when (uiState.activeMainTab) {
+                                    MainTab.HOME -> "Cricket Live"
+                                    MainTab.MATCHES -> "Matches"
+                                    MainTab.REACTIONS -> "Reactions"
+                                    MainTab.NEWS -> "News"
+                                    MainTab.MORE -> "More"
+                                },
+                                style = MaterialTheme.typography.headlineSmall,
+                                color = TextPrimary
+                            )
+                        }
                         Text(
                             text = buildTopSubtitle(uiState),
                             style = MaterialTheme.typography.bodySmall.copy(
@@ -130,8 +143,13 @@ fun LiveScoresScreen(
                 },
                 actions = {
                     if (showRefreshButton) {
+                        val onRefreshClick = when (uiState.activeMainTab) {
+                            MainTab.NEWS -> onRefreshNews
+                            MainTab.REACTIONS -> onRefreshReactions
+                            else -> onRefresh
+                        }
                         IconButton(
-                            onClick = if (uiState.activeMainTab == MainTab.NEWS) onRefreshNews else onRefresh,
+                            onClick = onRefreshClick,
                             enabled = !isBusy,
                             modifier = Modifier
                                 .padding(end = 10.dp)
@@ -149,10 +167,10 @@ fun LiveScoresScreen(
                             } else {
                                 Icon(
                                     imageVector = Icons.Rounded.Refresh,
-                                    contentDescription = if (uiState.activeMainTab == MainTab.NEWS) {
-                                        "Refresh news"
-                                    } else {
-                                        "Refresh scores"
+                                    contentDescription = when (uiState.activeMainTab) {
+                                        MainTab.NEWS -> "Refresh news"
+                                        MainTab.REACTIONS -> "Refresh reactions"
+                                        else -> "Refresh scores"
                                     },
                                     tint = TextPrimary,
                                     modifier = Modifier.size(20.dp)
@@ -199,6 +217,11 @@ fun LiveScoresScreen(
                         onOpenMatch = onOpenMatch,
                         onPinLiveScore = handlePinLiveScore,
                         onDismissErrorBanner = onDismissErrorBanner
+                    )
+
+                    MainTab.REACTIONS -> ReactionsScreen(
+                        uiState = uiState,
+                        onRefreshReactions = onRefreshReactions
                     )
 
                     MainTab.NEWS -> NewsScreen(
@@ -259,6 +282,13 @@ private fun buildTopSubtitle(uiState: CricketUiState): String {
             }
             parts.joinToString("  •  ")
         }
+        MainTab.REACTIONS -> {
+            if (uiState.reactionsLastUpdatedLabel != null) {
+                "YouTube, Instagram, X & Hotstar  •  ${uiState.reactionsLastUpdatedLabel}"
+            } else {
+                "Viral cricket buzz & shorts"
+            }
+        }
         MainTab.NEWS -> {
             if (uiState.newsLastUpdatedLabel != null) {
                 "Google News & ESPNcricinfo  •  ${uiState.newsLastUpdatedLabel}"
@@ -266,6 +296,6 @@ private fun buildTopSubtitle(uiState: CricketUiState): String {
                 "Google News & ESPNcricinfo RSS"
             }
         }
-        MainTab.MORE -> "Servers, stats, quota & about"
+        MainTab.MORE -> "Servers, stats, widget & about"
     }
 }

@@ -11,10 +11,12 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.cricketlivescore.data.api.CricketApiClient
 import com.cricketlivescore.data.api.CricketNewsClient
+import com.cricketlivescore.data.api.CricketReactionsClient
 import com.cricketlivescore.data.repository.NetworkCricketRepository
 import com.cricketlivescore.ui.CricketViewModel
 import com.cricketlivescore.ui.LiveScoresScreen
 import com.cricketlivescore.ui.theme.CricketLiveScoreTheme
+import com.cricketlivescore.widget.CricketAppWidgetProvider
 
 class MainActivity : ComponentActivity() {
 
@@ -26,9 +28,8 @@ class MainActivity : ComponentActivity() {
         )
     }
 
-    private val newsRepository by lazy {
-        CricketNewsClient()
-    }
+    private val newsRepository by lazy { CricketNewsClient() }
+    private val reactionsRepository by lazy { CricketReactionsClient() }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -40,10 +41,15 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             CricketLiveScoreTheme {
+                val appContext = applicationContext
                 val viewModel: CricketViewModel = viewModel(
                     factory = CricketViewModel.Factory(
                         repository = repository,
-                        newsRepository = newsRepository
+                        newsRepository = newsRepository,
+                        reactionsRepository = reactionsRepository,
+                        onMatchesSynced = { matches ->
+                            CricketAppWidgetProvider.saveSnapshot(appContext, matches)
+                        }
                     )
                 )
                 val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -58,6 +64,7 @@ class MainActivity : ComponentActivity() {
                     onPlayerClick = viewModel::openPlayer,
                     onDismissPlayerSheet = viewModel::dismissPlayerSheet,
                     onRefresh = { viewModel.refresh(isUserInitiated = true, forceRefresh = true) },
+                    onRefreshReactions = { viewModel.refreshReactions(forceRefresh = true) },
                     onRefreshNews = { viewModel.refreshNews(forceRefresh = true) },
                     onRefreshScorecard = viewModel::refreshScorecard,
                     onOpenMatch = viewModel::openMatch,
