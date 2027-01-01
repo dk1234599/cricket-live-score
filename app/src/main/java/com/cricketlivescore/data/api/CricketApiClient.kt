@@ -246,6 +246,65 @@ class CricketApiClient(
         }
 
     /**
+     * Fetches ball-by-ball commentary from `/v1/match_bbb?apikey={KEY}&id={MATCH_ID}`.
+     * Gracefully handles empty/unsupported `bbb` payloads on non-fantasy/free fixtures.
+     */
+    suspend fun fetchMatchCommentary(matchId: String): ApiResult<com.cricketlivescore.data.model.MatchCommentary> =
+        withContext(Dispatchers.IO) {
+            val cleanKey = apiKey.trim()
+            if (cleanKey.isEmpty()) {
+                return@withContext ApiResult.Error(ApiError.MissingApiKey)
+            }
+            if (matchId.isBlank()) {
+                return@withContext ApiResult.Error(ApiError.ApiFailure("Invalid match ID."))
+            }
+
+            val url = baseUrl.newBuilder()
+                .addPathSegments("v1/match_bbb")
+                .addQueryParameter("apikey", cleanKey)
+                .addQueryParameter("id", matchId.trim())
+                .build()
+
+            val request = Request.Builder()
+                .url(url)
+                .get()
+                .header("Accept", "application/json")
+                .build()
+
+            try {
+                httpClient.newCall(request).execute().use { response ->
+                    val body = response.body?.string().orEmpty()
+                    val httpError = checkHttpFailure(response.code, response.isSuccessful, body)
+                    if (httpError != null) return@withContext ApiResult.Error(httpError)
+
+                    val parsed = com.cricketlivescore.data.model.parseMatchCommentaryResponse(
+                        json = json,
+                        body = body,
+                        fallbackMatchId = matchId.trim()
+                    )
+
+                    if (!parsed.status.equals("success", ignoreCase = true)) {
+                        return@withContext ApiResult.Error(
+                            buildStatusError(parsed.status, parsed.reason, parsed.quota)
+                        )
+                    }
+
+                    ApiResult.Success(
+                        parsed.commentary ?: com.cricketlivescore.data.model.MatchCommentary(
+                            matchId = matchId.trim(),
+                            balls = emptyList(),
+                            quota = parsed.quota
+                        )
+                    )
+                }
+            } catch (_: IOException) {
+                ApiResult.Error(
+                    ApiError.NetworkError("Unable to load live commentary. Check your internet connection.")
+                )
+            }
+        }
+
+    /**
      * Searches players via `/v1/players?apikey={KEY}&offset=0&search={QUERY}`.
      */
     suspend fun searchPlayers(query: String): ApiResult<List<PlayerSearchItem>> =

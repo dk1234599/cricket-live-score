@@ -148,6 +148,7 @@ enum class MainTab(val label: String) {
 
 enum class DetailTab(val label: String) {
     SCORECARD("Scorecard"),
+    COMMENTARY("Commentary"),
     INFO("Info")
 }
 

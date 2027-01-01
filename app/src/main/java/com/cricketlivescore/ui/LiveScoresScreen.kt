@@ -68,6 +68,8 @@ fun LiveScoresScreen(
     onRefreshReactions: () -> Unit,
     onRefreshNews: () -> Unit,
     onRefreshScorecard: () -> Unit,
+    onRefreshCommentary: () -> Unit = {},
+    onDismissMatchMoment: (String) -> Unit = {},
     onOpenMatch: (CricketMatch, DetailTab) -> Unit,
     onSelectDetailTab: (DetailTab) -> Unit,
     onDismissSheet: () -> Unit,
@@ -209,6 +211,7 @@ fun LiveScoresScreen(
                         onRefresh = onRefresh,
                         onOpenMatch = onOpenMatch,
                         onPinLiveScore = handlePinLiveScore,
+                        onDismissMatchMoment = onDismissMatchMoment,
                         onViewAllMatches = { onSelectMainTab(MainTab.MATCHES) },
                         onDismissErrorBanner = onDismissErrorBanner
                     )
@@ -220,6 +223,7 @@ fun LiveScoresScreen(
                         onRefresh = onRefresh,
                         onOpenMatch = onOpenMatch,
                         onPinLiveScore = handlePinLiveScore,
+                        onDismissMatchMoment = onDismissMatchMoment,
                         onDismissErrorBanner = onDismissErrorBanner
                     )
 
@@ -246,14 +250,21 @@ fun LiveScoresScreen(
     }
 
     if (uiState.selectedMatch != null) {
+        val m = uiState.selectedMatch
         MatchDetailSheet(
-            match = uiState.selectedMatch,
+            match = m,
             selectedTab = uiState.selectedDetailTab,
             scorecard = uiState.selectedScorecard,
             isScorecardLoading = uiState.isScorecardLoading,
             scorecardError = uiState.scorecardError,
+            commentary = uiState.selectedCommentary,
+            isCommentaryLoading = uiState.isCommentaryLoading,
+            commentaryError = uiState.commentaryError,
+            activeMoment = uiState.activeMatchMoments[m.id],
+            onDismissMoment = { onDismissMatchMoment(m.id) },
             onSelectTab = onSelectDetailTab,
             onRefreshScorecard = onRefreshScorecard,
+            onRefreshCommentary = onRefreshCommentary,
             onPlayerClick = onPlayerClick,
             onPinLiveScore = handlePinLiveScore,
             onDismiss = onDismissSheet

@@ -90,15 +90,48 @@ class CricketViewModel(
                 selectedDetailTab = initialTab,
                 selectedScorecard = null,
                 scorecardError = null,
-                isScorecardLoading = true
+                isScorecardLoading = true,
+                selectedCommentary = null,
+                commentaryError = null,
+                isCommentaryLoading = initialTab == DetailTab.COMMENTARY
             )
         }
         loadScorecardForMatch(match, forceRefresh = false)
+        if (initialTab == DetailTab.COMMENTARY) {
+            loadCommentaryForMatch(match, forceRefresh = false)
+        }
     }
 
     fun refreshScorecard() {
         val match = _uiState.value.selectedMatch ?: return
         loadScorecardForMatch(match, forceRefresh = true)
+    }
+
+    fun refreshCommentary() {
+        val match = _uiState.value.selectedMatch ?: return
+        loadCommentaryForMatch(match, forceRefresh = true)
+    }
+
+    fun dismissMatchMoment(matchId: String) {
+        _uiState.update { state ->
+            if (!state.activeMatchMoments.containsKey(matchId)) return@update state
+            state.copy(activeMatchMoments = state.activeMatchMoments - matchId)
+        }
+    }
+
+    private fun recordMomentEvents(
+        matchId: String,
+        candidates: List<com.cricketlivescore.data.model.MatchMomentEvent>
+    ) {
+        if (candidates.isEmpty()) return
+        _uiState.update { state ->
+            val fresh = candidates.firstOrNull { it.eventId !in state.seenMomentEventIds }
+                ?: return@update state
+            // Mark all candidate IDs from this batch as seen so they don't chain-spam later
+            val nextSeen = state.seenMomentEventIds + candidates.map { it.eventId }
+            val nextActive = state.activeMatchMoments + (matchId to fresh)
+            state.copy(seenMomentEventIds = nextSeen, activeMatchMoments = nextActive)
+        }
     }
 
     private fun loadScorecardForMatch(match: CricketMatch, forceRefresh: Boolean) {
@@ -121,6 +154,15 @@ class CricketViewModel(
                                 quota = result.value.quota ?: it.quota
                             )
                         }
+                        if (match.lifecycle == MatchLifecycle.LIVE) {
+                            recordMomentEvents(
+                                matchId = match.id,
+                                candidates = com.cricketlivescore.data.model.detectMomentEventsFromScorecard(
+                                    matchId = match.id,
+                                    scorecard = result.value
+                                )
+                            )
+                        }
                     }
                 }
                 is ApiResult.Error -> {
@@ -129,6 +171,51 @@ class CricketViewModel(
                             it.copy(
                                 isScorecardLoading = false,
                                 scorecardError = result.error.message
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private fun loadCommentaryForMatch(match: CricketMatch, forceRefresh: Boolean) {
+        _uiState.update { it.copy(isCommentaryLoading = true, commentaryError = null) }
+        viewModelScope.launch {
+            when (
+                val result = repository.getMatchCommentary(
+                    matchId = match.id,
+                    isLive = match.lifecycle == MatchLifecycle.LIVE,
+                    forceRefresh = forceRefresh
+                )
+            ) {
+                is ApiResult.Success -> {
+                    if (_uiState.value.selectedMatch?.id == match.id) {
+                        _uiState.update {
+                            it.copy(
+                                selectedCommentary = result.value,
+                                isCommentaryLoading = false,
+                                commentaryError = null,
+                                quota = result.value.quota ?: it.quota
+                            )
+                        }
+                        if (match.lifecycle == MatchLifecycle.LIVE) {
+                            recordMomentEvents(
+                                matchId = match.id,
+                                candidates = com.cricketlivescore.data.model.detectMomentEventsFromCommentary(
+                                    matchId = match.id,
+                                    commentary = result.value
+                                )
+                            )
+                        }
+                    }
+                }
+                is ApiResult.Error -> {
+                    if (_uiState.value.selectedMatch?.id == match.id) {
+                        _uiState.update {
+                            it.copy(
+                                isCommentaryLoading = false,
+                                commentaryError = result.error.message
                             )
                         }
                     }
@@ -228,6 +315,12 @@ class CricketViewModel(
 
     fun selectDetailTab(tab: DetailTab) {
         _uiState.update { it.copy(selectedDetailTab = tab) }
+        val currentMatch = _uiState.value.selectedMatch
+        if (tab == DetailTab.COMMENTARY && currentMatch != null &&
+            _uiState.value.selectedCommentary == null && !_uiState.value.isCommentaryLoading
+        ) {
+            loadCommentaryForMatch(currentMatch, forceRefresh = false)
+        }
     }
 
     fun dismissMatchSheet() {
@@ -236,7 +329,10 @@ class CricketViewModel(
                 selectedMatch = null,
                 selectedScorecard = null,
                 isScorecardLoading = false,
-                scorecardError = null
+                scorecardError = null,
+                selectedCommentary = null,
+                isCommentaryLoading = false,
+                commentaryError = null
             )
         }
     }
@@ -265,6 +361,12 @@ class CricketViewModel(
                 is ApiResult.Success -> {
                     val refreshedMatches = result.value.matches
                     onMatchesSynced(refreshedMatches)
+                    refreshedMatches.forEach { m ->
+                        val statusEvent = com.cricketlivescore.data.model.detectMomentEventFromStatus(m)
+                        if (statusEvent != null) {
+                            recordMomentEvents(m.id, listOf(statusEvent))
+                        }
+                    }
                     val refreshedSelected = _uiState.value.selectedMatch?.let { currentSelected ->
                         refreshedMatches.firstOrNull { it.id == currentSelected.id }
                     }

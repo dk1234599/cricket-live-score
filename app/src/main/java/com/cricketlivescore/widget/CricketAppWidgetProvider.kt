@@ -8,13 +8,17 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.graphics.Color
+import android.net.Uri
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.view.View
 import android.widget.RemoteViews
 import android.widget.Toast
 import com.cricketlivescore.BuildConfig
 import com.cricketlivescore.MainActivity
 import com.cricketlivescore.R
+import com.cricketlivescore.data.api.ApiError
 import com.cricketlivescore.data.api.ApiResult
 import com.cricketlivescore.data.api.CricketApiClient
 import com.cricketlivescore.data.model.CricketMatch
@@ -22,17 +26,24 @@ import com.cricketlivescore.data.model.MatchLifecycle
 import com.cricketlivescore.ui.components.countryFlagEmoji
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
+import okhttp3.OkHttpClient
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.Locale
+import java.util.concurrent.TimeUnit
 
 /**
  * Compact 3x1 dark OLED Android Home Screen AppWidget inspired by Cricinfo.
  *
- * Supports cycling through cached live/recent matches directly on the widget via
- * Previous (⌄) and Next (⌃) buttons (zero API calls), plus manual Refresh (↻)
- * keeping usage well within CricAPI's free 100 hits/day quota.
+ * Fixes reliable Refresh (↻), Previous (⌄), and Next (⌃) interactions with:
+ * - Distinct PendingIntent requestCodes + unique data URIs + FLAG_UPDATE_CURRENT | FLAG_IMMUTABLE
+ * - Immediate "Updating..." UI feedback on tap
+ * - Safe goAsync() + bounded timeout background fetch with cricScore -> currentMatches fallback
+ * - Synchronous SharedPreferences.commit() before redrawing RemoteViews
+ * - Hourly updatePeriodMillis alongside manual refresh (max 24 calls/day, quota-safe)
  */
 class CricketAppWidgetProvider : AppWidgetProvider() {
 
@@ -45,6 +56,15 @@ class CricketAppWidgetProvider : AppWidgetProvider() {
         appWidgetIds.forEach { widgetId ->
             appWidgetManager.updateAppWidget(widgetId, views)
         }
+
+        // Trigger a gentle background refresh if data is missing or stale (> 10 minutes)
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val lastSync = prefs.getLong(KEY_LAST_SYNC_MS, 0L)
+        val isEmpty = readSnapshotArray(prefs).length() == 0
+        val isStale = (System.currentTimeMillis() - lastSync) > AUTO_STALE_REFRESH_MS
+        if (isEmpty || isStale) {
+            refreshInBackground(context, showToast = false)
+        }
     }
 
     override fun onReceive(context: Context, intent: Intent) {
@@ -52,35 +72,127 @@ class CricketAppWidgetProvider : AppWidgetProvider() {
         when (intent.action) {
             ACTION_PREV_MATCH -> cycleMatch(context, delta = -1)
             ACTION_NEXT_MATCH -> cycleMatch(context, delta = 1)
-            ACTION_REFRESH_WIDGET -> {
-                val pendingResult = goAsync()
-                CoroutineScope(Dispatchers.IO).launch {
-                    try {
-                        val client = CricketApiClient(apiKey = BuildConfig.CRICKET_API_KEY)
-                        when (val result = client.fetchCricScore()) {
-                            is ApiResult.Success -> saveSnapshot(context, result.value.matches)
-                            is ApiResult.Error -> {
-                                val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-                                prefs.edit().putString(KEY_ERROR_HEADER, "RETRY • OFFLINE").apply()
+            ACTION_REFRESH_WIDGET -> refreshInBackground(context, showToast = true)
+        }
+    }
+
+    private fun refreshInBackground(context: Context, showToast: Boolean) {
+        val appContext = context.applicationContext
+        val prefs = appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+
+        // Immediately show "Updating..." state inside the widget before network call starts
+        prefs.edit()
+            .putBoolean(KEY_IS_UPDATING, true)
+            .remove(KEY_ERROR_HEADER)
+            .commit()
+        updateAllWidgets(appContext)
+
+        if (showToast) {
+            postToast(appContext, "Updating live cricket score…")
+        }
+
+        val pendingResult = goAsync()
+        widgetScope.launch {
+            try {
+                val client = CricketApiClient(
+                    apiKey = BuildConfig.CRICKET_API_KEY,
+                    httpClient = widgetOkHttpClient()
+                )
+
+                val fetchOutcome = withTimeoutOrNull(WIDGET_FETCH_TIMEOUT_MS) {
+                    val primary = client.fetchCricScore()
+                    when (primary) {
+                        is ApiResult.Success -> {
+                            if (primary.value.matches.isNotEmpty()) {
+                                primary
+                            } else {
+                                client.fetchCurrentMatches(offset = 0)
                             }
                         }
-                        updateAllWidgets(context)
-                    } finally {
-                        pendingResult.finish()
+                        is ApiResult.Error -> {
+                            if (primary.error is ApiError.MissingApiKey ||
+                                primary.error is ApiError.QuotaExceeded
+                            ) {
+                                primary
+                            } else {
+                                val fallback = client.fetchCurrentMatches(offset = 0)
+                                if (fallback is ApiResult.Success) fallback else primary
+                            }
+                        }
                     }
                 }
+
+                when (fetchOutcome) {
+                    is ApiResult.Success -> {
+                        if (fetchOutcome.value.matches.isNotEmpty()) {
+                            saveSnapshot(appContext, fetchOutcome.value.matches)
+                        } else {
+                            prefs.edit()
+                                .putBoolean(KEY_IS_UPDATING, false)
+                                .putString(KEY_ERROR_HEADER, "NO LIVE MATCHES")
+                                .commit()
+                        }
+                    }
+                    is ApiResult.Error -> {
+                        val errLabel = when (fetchOutcome.error) {
+                            is ApiError.MissingApiKey -> "NO API KEY"
+                            is ApiError.QuotaExceeded -> "QUOTA LIMIT"
+                            else -> "OFFLINE • RETRY"
+                        }
+                        prefs.edit()
+                            .putBoolean(KEY_IS_UPDATING, false)
+                            .putString(KEY_ERROR_HEADER, errLabel)
+                            .commit()
+                        if (showToast) {
+                            postToast(appContext, fetchOutcome.error.message)
+                        }
+                    }
+                    null -> {
+                        prefs.edit()
+                            .putBoolean(KEY_IS_UPDATING, false)
+                            .putString(KEY_ERROR_HEADER, "TIMEOUT • RETRY")
+                            .commit()
+                    }
+                }
+            } catch (_: Throwable) {
+                prefs.edit()
+                    .putBoolean(KEY_IS_UPDATING, false)
+                    .putString(KEY_ERROR_HEADER, "RETRY")
+                    .commit()
+            } finally {
+                // Always clear updating flag and push fresh RemoteViews before finishing goAsync()
+                prefs.edit().putBoolean(KEY_IS_UPDATING, false).commit()
+                updateAllWidgets(appContext)
+                runCatching { pendingResult.finish() }
             }
         }
     }
 
     private fun cycleMatch(context: Context, delta: Int) {
-        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val appContext = context.applicationContext
+        val prefs = appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         val count = readSnapshotArray(prefs).length()
-        if (count <= 1) return
+        if (count <= 1) {
+            postToast(appContext, if (count == 0) "Tap refresh to load matches." else "Only 1 match cached.")
+            updateAllWidgets(appContext)
+            return
+        }
         val current = prefs.getInt(KEY_CURRENT_INDEX, 0)
         val next = ((current + delta) % count + count) % count
-        prefs.edit().putInt(KEY_CURRENT_INDEX, next).apply()
-        updateAllWidgets(context)
+        prefs.edit()
+            .putInt(KEY_CURRENT_INDEX, next)
+            .putBoolean(KEY_IS_UPDATING, false)
+            .remove(KEY_ERROR_HEADER)
+            .commit()
+        updateAllWidgets(appContext)
+    }
+
+    private fun postToast(context: Context, message: String) {
+        Handler(Looper.getMainLooper()).post {
+            runCatching {
+                Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+            }
+        }
     }
 
     companion object {
@@ -88,11 +200,29 @@ class CricketAppWidgetProvider : AppWidgetProvider() {
         const val ACTION_PREV_MATCH = "com.cricketlivescore.widget.ACTION_PREV"
         const val ACTION_NEXT_MATCH = "com.cricketlivescore.widget.ACTION_NEXT"
 
+        const val REQUEST_CODE_OPEN = 100
+        const val REQUEST_CODE_REFRESH = 101
+        const val REQUEST_CODE_PREV = 102
+        const val REQUEST_CODE_NEXT = 103
+
         private const val PREFS_NAME = "cricket_widget_prefs"
         private const val KEY_MATCHES_JSON = "matches_json"
         private const val KEY_CURRENT_INDEX = "current_index"
         private const val KEY_ERROR_HEADER = "error_header"
+        private const val KEY_IS_UPDATING = "is_updating"
+        private const val KEY_LAST_SYNC_MS = "last_sync_ms"
         private const val MAX_CACHED_MATCHES = 8
+        private const val AUTO_STALE_REFRESH_MS = 10L * 60L * 1000L
+        private const val WIDGET_FETCH_TIMEOUT_MS = 8_500L
+
+        private val widgetScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+        private fun widgetOkHttpClient(): OkHttpClient = OkHttpClient.Builder()
+            .connectTimeout(5, TimeUnit.SECONDS)
+            .readTimeout(6, TimeUnit.SECONDS)
+            .callTimeout(8, TimeUnit.SECONDS)
+            .retryOnConnectionFailure(true)
+            .build()
 
         /**
          * Stores up to [MAX_CACHED_MATCHES] active live/recent/upcoming matches locally
@@ -109,8 +239,17 @@ class CricketAppWidgetProvider : AppWidgetProvider() {
 
             if (prioritized.isEmpty()) return
 
+            val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            val prevArr = readSnapshotArray(prefs)
+            val prevIdx = prefs.getInt(KEY_CURRENT_INDEX, 0).coerceAtLeast(0)
+            val prevMatchId = prevArr.optJSONObject(prevIdx)?.optString("id").orEmpty()
+
             val arr = JSONArray()
-            prioritized.forEach { match ->
+            var preservedIdx = -1
+            prioritized.forEachIndexed { idx, match ->
+                if (prevMatchId.isNotEmpty() && match.id == prevMatchId) {
+                    preservedIdx = idx
+                }
                 val t1 = match.teams.getOrNull(0).orEmpty()
                 val t2 = match.teams.getOrNull(1).orEmpty()
                 val f1 = countryFlagEmoji(t1).orEmpty()
@@ -124,6 +263,7 @@ class CricketAppWidgetProvider : AppWidgetProvider() {
                 val i2 = match.inningsForTeam(t2).lastOrNull()
 
                 val obj = JSONObject().apply {
+                    put("id", match.id)
                     put("isLive", match.lifecycle == MatchLifecycle.LIVE)
                     put("badge", match.lifecycle.badgeLabel)
                     put("format", match.displayFormatLabel)
@@ -138,13 +278,19 @@ class CricketAppWidgetProvider : AppWidgetProvider() {
                 arr.put(obj)
             }
 
-            val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            val currentIdx = prefs.getInt(KEY_CURRENT_INDEX, 0).coerceIn(0, arr.length() - 1)
+            val nextIdx = if (preservedIdx >= 0) {
+                preservedIdx
+            } else {
+                prevIdx.coerceIn(0, arr.length() - 1)
+            }
+
             prefs.edit()
                 .putString(KEY_MATCHES_JSON, arr.toString())
-                .putInt(KEY_CURRENT_INDEX, currentIdx)
+                .putInt(KEY_CURRENT_INDEX, nextIdx)
+                .putLong(KEY_LAST_SYNC_MS, now)
+                .putBoolean(KEY_IS_UPDATING, false)
                 .remove(KEY_ERROR_HEADER)
-                .apply()
+                .commit()
 
             updateAllWidgets(context)
         }
@@ -196,6 +342,7 @@ class CricketAppWidgetProvider : AppWidgetProvider() {
             val views = RemoteViews(context.packageName, R.layout.widget_cricket_live)
 
             val arr = readSnapshotArray(prefs)
+            val isUpdating = prefs.getBoolean(KEY_IS_UPDATING, false)
             val errHeader = prefs.getString(KEY_ERROR_HEADER, null)
 
             if (arr.length() > 0) {
@@ -205,13 +352,27 @@ class CricketAppWidgetProvider : AppWidgetProvider() {
                 val badge = obj.optString("badge", "LIVE")
                 val format = obj.optString("format", "ODI")
                 val counter = if (arr.length() > 1) "  ${idx + 1}/${arr.length()}" else ""
-                val headerText = errHeader ?: "$badge • $format$counter"
 
-                views.setViewVisibility(R.id.widget_live_dot, if (isLive && errHeader == null) View.VISIBLE else View.GONE)
+                val headerText = when {
+                    isUpdating -> "Updating…"
+                    errHeader != null -> errHeader
+                    else -> "$badge • $format$counter"
+                }
+
+                views.setViewVisibility(
+                    R.id.widget_live_dot,
+                    if (isLive && !isUpdating && errHeader == null) View.VISIBLE else View.GONE
+                )
                 views.setTextViewText(R.id.widget_header, headerText)
                 views.setTextColor(
                     R.id.widget_header,
-                    Color.parseColor(if (isLive && errHeader == null) "#F4F7FC" else "#9CA3AF")
+                    Color.parseColor(
+                        when {
+                            isUpdating -> "#2EE59D"
+                            isLive && errHeader == null -> "#F4F7FC"
+                            else -> "#9CA3AF"
+                        }
+                    )
                 )
 
                 val leadIndex = obj.optInt("leadIndex", -1)
@@ -226,8 +387,18 @@ class CricketAppWidgetProvider : AppWidgetProvider() {
                 views.setViewVisibility(R.id.widget_team2_trophy, if (leadIndex == 1) View.VISIBLE else View.GONE)
             } else {
                 views.setViewVisibility(R.id.widget_live_dot, View.GONE)
-                views.setTextViewText(R.id.widget_header, errHeader ?: "CRICKET LIVE")
-                views.setTextColor(R.id.widget_header, Color.parseColor("#9CA3AF"))
+                views.setTextViewText(
+                    R.id.widget_header,
+                    when {
+                        isUpdating -> "Updating…"
+                        errHeader != null -> errHeader
+                        else -> "CRICKET LIVE"
+                    }
+                )
+                views.setTextColor(
+                    R.id.widget_header,
+                    Color.parseColor(if (isUpdating) "#2EE59D" else "#9CA3AF")
+                )
                 views.setTextViewText(R.id.widget_team1_label, "Open app or")
                 views.setTextViewText(R.id.widget_team1_score, "—")
                 views.setTextViewText(R.id.widget_team1_overs, "")
@@ -241,34 +412,41 @@ class CricketAppWidgetProvider : AppWidgetProvider() {
             // Tap widget body to launch MainActivity
             val openPending = PendingIntent.getActivity(
                 context,
-                100,
+                REQUEST_CODE_OPEN,
                 Intent(context, MainActivity::class.java).apply {
                     flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                    data = Uri.parse("cricketlive://widget/open")
                 },
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
             views.setOnClickPendingIntent(R.id.widget_root, openPending)
 
-            // Refresh (↻), Previous (⌄), Next (⌃) button PendingIntents
+            // Unique requestCodes + unique data URIs for Refresh (↻), Previous (⌄), Next (⌃)
             views.setOnClickPendingIntent(
                 R.id.widget_refresh_btn,
-                broadcastPendingIntent(context, 101, ACTION_REFRESH_WIDGET)
+                broadcastPendingIntent(context, REQUEST_CODE_REFRESH, ACTION_REFRESH_WIDGET)
             )
             views.setOnClickPendingIntent(
                 R.id.widget_prev_btn,
-                broadcastPendingIntent(context, 102, ACTION_PREV_MATCH)
+                broadcastPendingIntent(context, REQUEST_CODE_PREV, ACTION_PREV_MATCH)
             )
             views.setOnClickPendingIntent(
                 R.id.widget_next_btn,
-                broadcastPendingIntent(context, 103, ACTION_NEXT_MATCH)
+                broadcastPendingIntent(context, REQUEST_CODE_NEXT, ACTION_NEXT_MATCH)
             )
 
             return views
         }
 
-        private fun broadcastPendingIntent(context: Context, requestCode: Int, action: String): PendingIntent {
+        private fun broadcastPendingIntent(
+            context: Context,
+            requestCode: Int,
+            action: String
+        ): PendingIntent {
             val intent = Intent(context, CricketAppWidgetProvider::class.java).apply {
                 this.action = action
+                `package` = context.packageName
+                data = Uri.parse("cricketlive://widget/$action")
             }
             return PendingIntent.getBroadcast(
                 context,

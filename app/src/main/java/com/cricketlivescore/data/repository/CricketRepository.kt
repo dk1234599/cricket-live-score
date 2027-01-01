@@ -25,6 +25,13 @@ interface CricketRepository {
         forceRefresh: Boolean = false
     ): ApiResult<MatchScorecard> = ApiResult.Error(ApiError.ApiFailure("Scorecard unavailable"))
 
+    suspend fun getMatchCommentary(
+        matchId: String,
+        isLive: Boolean = false,
+        forceRefresh: Boolean = false
+    ): ApiResult<com.cricketlivescore.data.model.MatchCommentary> =
+        ApiResult.Error(ApiError.ApiFailure("Commentary unavailable"))
+
     suspend fun searchPlayers(
         query: String
     ): ApiResult<List<PlayerSearchItem>> = ApiResult.Success(emptyList())
@@ -53,6 +60,7 @@ class NetworkCricketRepository(
 
     private val matchesCache = mutableMapOf<DataSourceServer, CachedEntry<MatchesResult>>()
     private val scorecardCache = mutableMapOf<String, CachedEntry<MatchScorecard>>()
+    private val commentaryCache = mutableMapOf<String, CachedEntry<com.cricketlivescore.data.model.MatchCommentary>>()
     private val playerSearchCache = mutableMapOf<String, CachedEntry<List<PlayerSearchItem>>>()
     private val playerInfoCache = mutableMapOf<String, CachedEntry<PlayerProfile>>()
 
@@ -145,6 +153,25 @@ class NetworkCricketRepository(
         return fresh
     }
 
+    override suspend fun getMatchCommentary(
+        matchId: String,
+        isLive: Boolean,
+        forceRefresh: Boolean
+    ): ApiResult<com.cricketlivescore.data.model.MatchCommentary> {
+        val now = clockMillis()
+        val ttl = if (isLive) LIVE_COMMENTARY_TTL_MS else FINISHED_SCORECARD_TTL_MS
+        val cached = commentaryCache[matchId]
+        if (!forceRefresh && cached != null && (now - cached.storedAtMillis) < ttl) {
+            return ApiResult.Success(cached.value.copy(fromCache = true))
+        }
+
+        val fresh = apiClient.fetchMatchCommentary(matchId)
+        if (fresh is ApiResult.Success) {
+            commentaryCache[matchId] = CachedEntry(value = fresh.value, storedAtMillis = clockMillis())
+        }
+        return fresh
+    }
+
     override suspend fun searchPlayers(query: String): ApiResult<List<PlayerSearchItem>> {
         val key = query.trim().lowercase(Locale.US)
         if (key.length < 2) return ApiResult.Success(emptyList())
@@ -182,6 +209,7 @@ class NetworkCricketRepository(
     companion object {
         const val DEFAULT_CACHE_TTL_MS = 3L * 60L * 1000L // 3 minutes
         const val LIVE_SCORECARD_TTL_MS = 2L * 60L * 1000L // 2 minutes for live scorecard
+        const val LIVE_COMMENTARY_TTL_MS = 90L * 1000L // 90 seconds for live ball-by-ball
         const val FINISHED_SCORECARD_TTL_MS = 30L * 60L * 1000L // 30 minutes for completed scorecard
         const val PLAYER_CACHE_TTL_MS = 30L * 60L * 1000L // 30 minutes for player searches/profiles
     }

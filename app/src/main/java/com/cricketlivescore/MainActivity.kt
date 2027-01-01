@@ -69,6 +69,8 @@ class MainActivity : ComponentActivity() {
                     onRefreshReactions = { viewModel.refreshReactions(forceRefresh = true) },
                     onRefreshNews = { viewModel.refreshNews(forceRefresh = true) },
                     onRefreshScorecard = viewModel::refreshScorecard,
+                    onRefreshCommentary = viewModel::refreshCommentary,
+                    onDismissMatchMoment = viewModel::dismissMatchMoment,
                     onOpenMatch = viewModel::openMatch,
                     onSelectDetailTab = viewModel::selectDetailTab,
                     onDismissSheet = viewModel::dismissMatchSheet,

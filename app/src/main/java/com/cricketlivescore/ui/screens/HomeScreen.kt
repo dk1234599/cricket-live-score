@@ -61,6 +61,7 @@ fun HomeScreen(
     onRefresh: () -> Unit,
     onOpenMatch: (CricketMatch, DetailTab) -> Unit,
     onPinLiveScore: (CricketMatch) -> Unit,
+    onDismissMatchMoment: (String) -> Unit = {},
     onViewAllMatches: () -> Unit,
     onDismissErrorBanner: () -> Unit,
     modifier: Modifier = Modifier
@@ -151,11 +152,14 @@ fun HomeScreen(
                                 pageSpacing = 12.dp,
                                 modifier = Modifier.fillMaxWidth()
                             ) { page ->
+                                val m = featured[page]
                                 MatchCard(
-                                    match = featured[page],
+                                    match = m,
                                     isCarousel = true,
-                                    onOpenDetail = { tab -> onOpenMatch(featured[page], tab) },
-                                    onPinLiveScore = onPinLiveScore
+                                    onOpenDetail = { tab -> onOpenMatch(m, tab) },
+                                    onPinLiveScore = onPinLiveScore,
+                                    activeMoment = uiState.activeMatchMoments[m.id],
+                                    onDismissMoment = { onDismissMatchMoment(m.id) }
                                 )
                             }
 
@@ -188,6 +192,8 @@ fun HomeScreen(
                             match = match,
                             onOpenDetail = { tab -> onOpenMatch(match, tab) },
                             onPinLiveScore = onPinLiveScore,
+                            activeMoment = uiState.activeMatchMoments[match.id],
+                            onDismissMoment = { onDismissMatchMoment(match.id) },
                             modifier = Modifier.padding(horizontal = 16.dp)
                         )
                     }

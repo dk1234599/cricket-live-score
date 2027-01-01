@@ -32,6 +32,13 @@ data class CricketUiState(
     val selectedScorecard: MatchScorecard? = null,
     val isScorecardLoading: Boolean = false,
     val scorecardError: String? = null,
+    // Live ball-by-ball commentary state
+    val selectedCommentary: com.cricketlivescore.data.model.MatchCommentary? = null,
+    val isCommentaryLoading: Boolean = false,
+    val commentaryError: String? = null,
+    // Milestone & wicket pop-up event tracking (deduped so each event fires once)
+    val seenMomentEventIds: Set<String> = emptySet(),
+    val activeMatchMoments: Map<String, com.cricketlivescore.data.model.MatchMomentEvent> = emptyMap(),
     // Player search & profile state
     val playerSearchResults: List<PlayerSearchItem> = emptyList(),
     val isSearchingPlayers: Boolean = false,

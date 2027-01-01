@@ -64,6 +64,7 @@ fun MatchesScreen(
     onRefresh: () -> Unit,
     onOpenMatch: (CricketMatch, DetailTab) -> Unit,
     onPinLiveScore: (CricketMatch) -> Unit,
+    onDismissMatchMoment: (String) -> Unit = {},
     onDismissErrorBanner: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -250,7 +251,9 @@ fun MatchesScreen(
                             MatchCard(
                                 match = match,
                                 onOpenDetail = { tab -> onOpenMatch(match, tab) },
-                                onPinLiveScore = onPinLiveScore
+                                onPinLiveScore = onPinLiveScore,
+                                activeMoment = uiState.activeMatchMoments[match.id],
+                                onDismissMoment = { onDismissMatchMoment(match.id) }
                             )
                         }
                     }

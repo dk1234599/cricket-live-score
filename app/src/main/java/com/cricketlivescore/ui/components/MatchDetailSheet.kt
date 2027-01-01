@@ -99,6 +99,12 @@ fun MatchDetailSheet(
     onSelectTab: (DetailTab) -> Unit,
     onRefreshScorecard: () -> Unit,
     onPlayerClick: (playerId: String, playerName: String) -> Unit,
+    commentary: com.cricketlivescore.data.model.MatchCommentary? = null,
+    isCommentaryLoading: Boolean = false,
+    commentaryError: String? = null,
+    onRefreshCommentary: () -> Unit = {},
+    activeMoment: com.cricketlivescore.data.model.MatchMomentEvent? = null,
+    onDismissMoment: () -> Unit = {},
     onPinLiveScore: ((CricketMatch) -> Unit)? = null,
     onDismiss: () -> Unit
 ) {
@@ -106,6 +112,13 @@ fun MatchDetailSheet(
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var selectedInningIndex by remember(match.id) { mutableIntStateOf(0) }
     val isLive = match.lifecycle == MatchLifecycle.LIVE
+    val visibleTabs = remember(isLive, selectedTab) {
+        if (isLive || selectedTab == DetailTab.COMMENTARY) {
+            listOf(DetailTab.SCORECARD, DetailTab.COMMENTARY, DetailTab.INFO)
+        } else {
+            listOf(DetailTab.SCORECARD, DetailTab.INFO)
+        }
+    }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -122,10 +135,15 @@ fun MatchDetailSheet(
             )
         }
     ) {
-        Column(
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .fillMaxHeight(0.92f)
+        ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .fillMaxHeight()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp)
                 .padding(top = 4.dp, bottom = 32.dp)
@@ -184,13 +202,15 @@ fun MatchDetailSheet(
                         )
                     }
                     IconButton(
-                        onClick = onRefreshScorecard,
-                        enabled = !isScorecardLoading,
+                        onClick = {
+                            if (selectedTab == DetailTab.COMMENTARY) onRefreshCommentary() else onRefreshScorecard()
+                        },
+                        enabled = if (selectedTab == DetailTab.COMMENTARY) !isCommentaryLoading else !isScorecardLoading,
                         modifier = Modifier.size(34.dp)
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Refresh,
-                            contentDescription = "Refresh scorecard",
+                            contentDescription = if (selectedTab == DetailTab.COMMENTARY) "Refresh commentary" else "Refresh scorecard",
                             tint = TextSecondary,
                             modifier = Modifier.size(18.dp)
                         )
@@ -241,7 +261,7 @@ fun MatchDetailSheet(
 
             Spacer(modifier = Modifier.height(12.dp))
 
-            // Scorecard | Info segmented tabs
+            // Scorecard | (Commentary) | Info segmented tabs
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -251,7 +271,7 @@ fun MatchDetailSheet(
                     .padding(4.dp),
                 horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                DetailTab.entries.forEach { tab ->
+                visibleTabs.forEach { tab ->
                     val selected = tab == selectedTab
                     Box(
                         modifier = Modifier
@@ -266,9 +286,11 @@ fun MatchDetailSheet(
                             text = tab.label.uppercase(),
                             style = MaterialTheme.typography.labelSmall.copy(
                                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                letterSpacing = 0.7.sp
+                                letterSpacing = 0.5.sp,
+                                fontSize = if (visibleTabs.size >= 3) 10.5.sp else 11.sp
                             ),
-                            color = if (selected) LiveEmerald else TextSecondary
+                            color = if (selected) LiveEmerald else TextSecondary,
+                            maxLines = 1
                         )
                     }
                 }
@@ -458,6 +480,21 @@ fun MatchDetailSheet(
                     }
                 }
 
+                DetailTab.COMMENTARY -> {
+                    CommentarySection(
+                        commentary = commentary,
+                        isLoading = isCommentaryLoading,
+                        error = commentaryError,
+                        matchQuery = "${match.displayTitle} ${match.date} live commentary",
+                        onRefresh = onRefreshCommentary,
+                        onOpenUrl = { url ->
+                            runCatching {
+                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                            }
+                        }
+                    )
+                }
+
                 DetailTab.INFO -> {
                     Text(
                         text = "MATCH INFO",
@@ -536,6 +573,195 @@ fun MatchDetailSheet(
                     }
                 }
             }
+        }
+
+        MatchMomentPopup(
+            event = activeMoment,
+            onDismiss = onDismissMoment,
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .padding(top = 8.dp, start = 16.dp, end = 16.dp)
+        )
+        }
+    }
+}
+
+@Composable
+private fun CommentarySection(
+    commentary: com.cricketlivescore.data.model.MatchCommentary?,
+    isLoading: Boolean,
+    error: String?,
+    matchQuery: String,
+    onRefresh: () -> Unit,
+    onOpenUrl: (String) -> Unit
+) {
+    when {
+        isLoading -> {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(SurfaceElevated)
+                    .border(1.dp, BorderSubtle, RoundedCornerShape(16.dp))
+                    .padding(vertical = 36.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(28.dp),
+                        strokeWidth = 2.5.dp,
+                        color = LiveEmerald
+                    )
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Text(
+                        text = "Loading ball-by-ball commentary…",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TextSecondary
+                    )
+                }
+            }
+        }
+
+        commentary != null && commentary.hasBalls -> {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "RECENT BALLS (${commentary.balls.size})",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = TextMuted
+                    )
+                    if (commentary.fromCache) {
+                        Text(
+                            text = "Cached",
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                            color = TextMuted
+                        )
+                    }
+                }
+                commentary.balls.take(36).forEach { ball ->
+                    CommentaryBallRow(ball = ball)
+                }
+            }
+        }
+
+        else -> {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                FallbackScorecardCard(
+                    notice = error
+                        ?: "Live ball-by-ball commentary isn't returned by CricketData.org for this fixture on the current API plan. Tap below to refresh or follow live commentary online.",
+                    matchQuery = matchQuery,
+                    onOpenUrl = onOpenUrl
+                )
+                OutlinedButton(
+                    onClick = onRefresh,
+                    border = androidx.compose.foundation.BorderStroke(1.dp, BorderStrong),
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Refresh,
+                        contentDescription = null,
+                        tint = LiveEmerald,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.size(6.dp))
+                    Text(
+                        text = "Retry Commentary",
+                        color = LiveEmerald,
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CommentaryBallRow(ball: com.cricketlivescore.data.model.CommentaryBall) {
+    val (badgeBg, badgeFg) = when (ball.eventType) {
+        com.cricketlivescore.data.model.BallEventType.WICKET ->
+            androidx.compose.ui.graphics.Color(0xFF451215) to androidx.compose.ui.graphics.Color(0xFFEF4444)
+        com.cricketlivescore.data.model.BallEventType.SIX ->
+            LiveEmeraldContainer to LiveEmerald
+        com.cricketlivescore.data.model.BallEventType.FOUR ->
+            FormatBlueContainer to FormatBlue
+        com.cricketlivescore.data.model.BallEventType.WIDE,
+        com.cricketlivescore.data.model.BallEventType.NO_BALL ->
+            androidx.compose.ui.graphics.Color(0xFF33260A) to androidx.compose.ui.graphics.Color(0xFFFBBF24)
+        else -> SurfaceElevatedHigh to TextSecondary
+    }
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(SurfaceElevated)
+            .border(1.dp, BorderSubtle, RoundedCornerShape(12.dp))
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.Top,
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            Text(
+                text = ball.overLabel,
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontSize = 10.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    fontFeatureSettings = "tnum"
+                ),
+                color = TextPrimary,
+                maxLines = 1
+            )
+            Box(
+                modifier = Modifier
+                    .size(26.dp)
+                    .clip(androidx.compose.foundation.shape.CircleShape)
+                    .background(badgeBg)
+                    .border(0.8.dp, badgeFg.copy(alpha = 0.45f), androidx.compose.foundation.shape.CircleShape),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = ball.badgeText,
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontSize = if (ball.badgeText.length > 2) 8.sp else 10.5.sp,
+                        fontWeight = FontWeight.ExtraBold
+                    ),
+                    color = badgeFg,
+                    maxLines = 1
+                )
+            }
+        }
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            if (ball.bowler.isNotBlank() || ball.batsman.isNotBlank()) {
+                Text(
+                    text = listOfNotNull(
+                        ball.bowler.takeIf { it.isNotBlank() },
+                        ball.batsman.takeIf { it.isNotBlank() }
+                    ).joinToString(" to "),
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold
+                    ),
+                    color = TextSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            Text(
+                text = ball.text,
+                style = MaterialTheme.typography.bodySmall.copy(
+                    fontSize = 12.5.sp,
+                    lineHeight = 17.sp
+                ),
+                color = TextPrimary
+            )
         }
     }
 }

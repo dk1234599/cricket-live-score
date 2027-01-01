@@ -103,7 +103,9 @@ fun MatchCard(
     onOpenDetail: (DetailTab) -> Unit,
     modifier: Modifier = Modifier,
     isCarousel: Boolean = false,
-    onPinLiveScore: ((CricketMatch) -> Unit)? = null
+    onPinLiveScore: ((CricketMatch) -> Unit)? = null,
+    activeMoment: com.cricketlivescore.data.model.MatchMomentEvent? = null,
+    onDismissMoment: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val shape = RoundedCornerShape(18.dp)
@@ -166,6 +168,16 @@ fun MatchCard(
                                 radius = 420f
                             )
                         )
+                )
+            }
+
+            if (activeMoment != null) {
+                MatchMomentPopup(
+                    event = activeMoment,
+                    onDismiss = onDismissMoment,
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .padding(top = 8.dp, start = 12.dp, end = 12.dp)
                 )
             }
 
