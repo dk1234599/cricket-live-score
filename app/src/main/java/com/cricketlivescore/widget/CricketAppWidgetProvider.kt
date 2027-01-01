@@ -52,18 +52,10 @@ class CricketAppWidgetProvider : AppWidgetProvider() {
         appWidgetManager: AppWidgetManager,
         appWidgetIds: IntArray
     ) {
+        // Zero background API hits: always render from the latest locally synced snapshot.
         val views = buildRemoteViews(context)
         appWidgetIds.forEach { widgetId ->
             appWidgetManager.updateAppWidget(widgetId, views)
-        }
-
-        // Trigger a gentle background refresh if data is missing or stale (> 10 minutes)
-        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        val lastSync = prefs.getLong(KEY_LAST_SYNC_MS, 0L)
-        val isEmpty = readSnapshotArray(prefs).length() == 0
-        val isStale = (System.currentTimeMillis() - lastSync) > AUTO_STALE_REFRESH_MS
-        if (isEmpty || isStale) {
-            refreshInBackground(context, showToast = false)
         }
     }
 
@@ -88,44 +80,24 @@ class CricketAppWidgetProvider : AppWidgetProvider() {
         updateAllWidgets(appContext)
 
         if (showToast) {
-            postToast(appContext, "Updating live cricket score…")
+            postToast(appContext, "Updating live score (RSS • 0 API hits)…")
         }
 
         val pendingResult = goAsync()
         widgetScope.launch {
             try {
-                val client = CricketApiClient(
-                    apiKey = BuildConfig.CRICKET_API_KEY,
+                // Offload lightweight widget refreshes to zero-API-key ESPNcricinfo live RSS feed
+                val rssClient = com.cricketlivescore.data.api.EspnLiveScoresRssClient(
                     httpClient = widgetOkHttpClient()
                 )
-
                 val fetchOutcome = withTimeoutOrNull(WIDGET_FETCH_TIMEOUT_MS) {
-                    val primary = client.fetchCricScore()
-                    when (primary) {
-                        is ApiResult.Success -> {
-                            if (primary.value.matches.isNotEmpty()) {
-                                primary
-                            } else {
-                                client.fetchCurrentMatches(offset = 0)
-                            }
-                        }
-                        is ApiResult.Error -> {
-                            if (primary.error is ApiError.MissingApiKey ||
-                                primary.error is ApiError.QuotaExceeded
-                            ) {
-                                primary
-                            } else {
-                                val fallback = client.fetchCurrentMatches(offset = 0)
-                                if (fallback is ApiResult.Success) fallback else primary
-                            }
-                        }
-                    }
+                    rssClient.fetchLiveScores()
                 }
 
                 when (fetchOutcome) {
                     is ApiResult.Success -> {
-                        if (fetchOutcome.value.matches.isNotEmpty()) {
-                            saveSnapshot(appContext, fetchOutcome.value.matches)
+                        if (fetchOutcome.value.isNotEmpty()) {
+                            saveSnapshot(appContext, fetchOutcome.value)
                         } else {
                             prefs.edit()
                                 .putBoolean(KEY_IS_UPDATING, false)
@@ -134,17 +106,13 @@ class CricketAppWidgetProvider : AppWidgetProvider() {
                         }
                     }
                     is ApiResult.Error -> {
-                        val errLabel = when (fetchOutcome.error) {
-                            is ApiError.MissingApiKey -> "NO API KEY"
-                            is ApiError.QuotaExceeded -> "QUOTA LIMIT"
-                            else -> "OFFLINE • RETRY"
-                        }
+                        // Keep existing cached snapshot on screen instead of blanking out
                         prefs.edit()
                             .putBoolean(KEY_IS_UPDATING, false)
-                            .putString(KEY_ERROR_HEADER, errLabel)
+                            .putString(KEY_ERROR_HEADER, "RSS OFFLINE • CACHED")
                             .commit()
                         if (showToast) {
-                            postToast(appContext, fetchOutcome.error.message)
+                            postToast(appContext, "Live RSS unavailable — showing cached score.")
                         }
                     }
                     null -> {
@@ -160,7 +128,6 @@ class CricketAppWidgetProvider : AppWidgetProvider() {
                     .putString(KEY_ERROR_HEADER, "RETRY")
                     .commit()
             } finally {
-                // Always clear updating flag and push fresh RemoteViews before finishing goAsync()
                 prefs.edit().putBoolean(KEY_IS_UPDATING, false).commit()
                 updateAllWidgets(appContext)
                 runCatching { pendingResult.finish() }

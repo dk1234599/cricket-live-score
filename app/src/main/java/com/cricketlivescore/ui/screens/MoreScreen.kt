@@ -280,14 +280,42 @@ fun MoreScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "Build API key",
+                    text = "Active key",
                     style = MaterialTheme.typography.bodySmall,
                     color = TextMuted
                 )
+                val keySourceColor = when (uiState.activeKeySource) {
+                    com.cricketlivescore.data.model.ActiveApiSource.RSS_FALLBACK -> QuotaAmber
+                    else -> LiveEmerald
+                }
                 Text(
-                    text = if (hasApiKey) "Configured" else "Missing (CRICKET_API_KEY)",
+                    text = uiState.activeKeySource.label,
+                    style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold),
+                    color = keySourceColor
+                )
+            }
+            Spacer(modifier = Modifier.height(6.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Build API keys",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = TextMuted
+                )
+                val hasBackupKey = BuildConfig.CRICKET_API_KEY_BACKUP.isNotBlank()
+                val keysLabel = when {
+                    hasApiKey && hasBackupKey -> "Primary + Backup"
+                    hasApiKey -> "Primary only"
+                    hasBackupKey -> "Backup only"
+                    else -> "Missing (RSS fallback)"
+                }
+                Text(
+                    text = keysLabel,
                     style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
-                    color = if (hasApiKey) LiveEmerald else QuotaAmber
+                    color = if (hasApiKey || hasBackupKey) LiveEmerald else QuotaAmber
                 )
             }
 
@@ -327,7 +355,7 @@ fun MoreScreen(
 
             Spacer(modifier = Modifier.height(8.dp))
             Text(
-                text = "Results cached 3 min in memory. Auto-refresh is disabled to protect your 100 calls/day limit.",
+                text = "Cached 3 min locally (0 hits on tab switches). Auto-switches Primary → Backup → ESPNcricinfo live RSS. Widget refresh uses free RSS.",
                 style = MaterialTheme.typography.bodySmall,
                 color = TextMuted,
                 textAlign = TextAlign.Center,

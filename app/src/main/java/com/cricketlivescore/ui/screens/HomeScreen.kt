@@ -61,6 +61,8 @@ fun HomeScreen(
     onRefresh: () -> Unit,
     onOpenMatch: (CricketMatch, DetailTab) -> Unit,
     onPinLiveScore: (CricketMatch) -> Unit,
+    onLoadMoreMatches: () -> Unit = {},
+    onDismissFallbackNotice: () -> Unit = {},
     onDismissMatchMoment: (String) -> Unit = {},
     onViewAllMatches: () -> Unit,
     onDismissErrorBanner: () -> Unit,
@@ -124,6 +126,15 @@ fun HomeScreen(
                     contentPadding = PaddingValues(top = 6.dp, bottom = 24.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
+                    if (uiState.fallbackNotice != null) {
+                        item(key = "home_fallback_notice") {
+                            com.cricketlivescore.ui.components.FallbackNoticeBanner(
+                                message = uiState.fallbackNotice,
+                                onDismiss = onDismissFallbackNotice
+                            )
+                        }
+                    }
+
                     if (uiState.error != null) {
                         item(key = "home_error_banner") {
                             ErrorBanner(
@@ -198,10 +209,38 @@ fun HomeScreen(
                         )
                     }
 
+                    if (uiState.hasMoreMatches) {
+                        item(key = "home_load_more") {
+                            androidx.compose.material3.OutlinedButton(
+                                onClick = onLoadMoreMatches,
+                                enabled = !uiState.isLoadingMore,
+                                border = androidx.compose.foundation.BorderStroke(1.dp, BorderStrong),
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 4.dp)
+                            ) {
+                                if (uiState.isLoadingMore) {
+                                    androidx.compose.material3.CircularProgressIndicator(
+                                        modifier = Modifier.size(16.dp),
+                                        strokeWidth = 2.dp,
+                                        color = LiveEmerald
+                                    )
+                                } else {
+                                    Text(
+                                        text = "Load more matches",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = LiveEmerald
+                                    )
+                                }
+                            }
+                        }
+                    }
+
                     item(key = "home_footer") {
                         Spacer(modifier = Modifier.height(6.dp))
                         Text(
-                            text = "Ad-free • Manual refresh only • Free quota safe",
+                            text = "Ad-free • Manual refresh • 3m local cache + RSS fallback",
                             style = MaterialTheme.typography.bodySmall,
                             color = TextMuted,
                             textAlign = TextAlign.Center,

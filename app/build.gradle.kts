@@ -12,11 +12,16 @@ val cricketApiKey: String = (System.getenv("CRICKET_API_KEY") ?: "")
     .replace("\\", "\\\\")
     .replace("\"", "\\\"")
 
+val cricketApiKeyBackup: String = (System.getenv("CRICKET_API_KEY_BACKUP") ?: "")
+    .trim()
+    .replace("\\", "\\\\")
+    .replace("\"", "\\\"")
+
 val ciRunNumber: Int = (System.getenv("VERSION_CODE")
     ?: System.getenv("GITHUB_RUN_NUMBER"))
     ?.toIntOrNull()
     ?.takeIf { it > 0 }
-    ?: 3
+    ?: 4
 val appVersionCode: Int = 100 + ciRunNumber
 val appVersionName: String = "1.0.$ciRunNumber"
 
@@ -42,6 +47,7 @@ android {
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("String", "CRICKET_API_KEY", "\"$cricketApiKey\"")
+        buildConfigField("String", "CRICKET_API_KEY_BACKUP", "\"$cricketApiKeyBackup\"")
         buildConfigField("String", "AUTHOR_TAG", "\"dharamkarhana\"")
         buildConfigField("String", "AUTHOR_INITIALS", "\"DK\"")
     }

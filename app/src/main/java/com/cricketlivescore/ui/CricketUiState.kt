@@ -25,6 +25,12 @@ data class CricketUiState(
     val selectedCategoryFilter: MatchCategoryFilter = MatchCategoryFilter.ALL,
     val selectedServer: DataSourceServer = DataSourceServer.AUTO_MERGE,
     val activeSourceLabel: String? = null,
+    val activeKeySource: com.cricketlivescore.data.model.ActiveApiSource =
+        com.cricketlivescore.data.model.ActiveApiSource.PRIMARY_KEY,
+    val fallbackNotice: String? = null,
+    val hasMoreMatches: Boolean = false,
+    val nextOffset: Int = 0,
+    val isLoadingMore: Boolean = false,
     val dataFromCache: Boolean = false,
     val selectedMatch: CricketMatch? = null,
     val selectedDetailTab: DetailTab = DetailTab.SCORECARD,

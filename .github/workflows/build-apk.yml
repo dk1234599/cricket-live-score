@@ -104,6 +104,7 @@ jobs:
       - name: Build debug APK
         env:
           CRICKET_API_KEY: ${{ secrets.CRICKET_API_KEY }}
+          CRICKET_API_KEY_BACKUP: ${{ secrets.CRICKET_API_KEY_BACKUP }}
           GITHUB_RUN_NUMBER: ${{ github.run_number }}
         run: |
           export ANDROID_DEBUG_KEYSTORE_PATH="$HOME/.android/debug.keystore"

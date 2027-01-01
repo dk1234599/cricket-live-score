@@ -343,6 +343,46 @@ class CricketViewModel(
         }
     }
 
+    fun dismissFallbackNotice() {
+        _uiState.update { it.copy(fallbackNotice = null) }
+    }
+
+    fun loadMoreMatches() {
+        val current = _uiState.value
+        if (current.isLoadingMore || !current.hasMoreMatches || current.isRefreshing) return
+        val server = current.selectedServer
+        val offset = current.nextOffset
+        _uiState.update { it.copy(isLoadingMore = true) }
+
+        viewModelScope.launch {
+            when (val result = repository.loadMoreMatches(offset = offset, server = server)) {
+                is ApiResult.Success -> {
+                    val merged = result.value.matches
+                    onMatchesSynced(merged)
+                    _uiState.update {
+                        it.copy(
+                            matches = merged,
+                            isLoadingMore = false,
+                            hasMoreMatches = result.value.hasMore,
+                            nextOffset = result.value.nextOffset,
+                            quota = result.value.quota ?: it.quota,
+                            activeSourceLabel = result.value.activeSourceLabel,
+                            activeKeySource = result.value.activeKeySource
+                        )
+                    }
+                }
+                is ApiResult.Error -> {
+                    _uiState.update {
+                        it.copy(
+                            isLoadingMore = false,
+                            error = result.error
+                        )
+                    }
+                }
+            }
+        }
+    }
+
     fun refresh(isUserInitiated: Boolean = true, forceRefresh: Boolean = isUserInitiated) {
         val current = _uiState.value
         if (current.isRefreshing || (isUserInitiated && current.isInitialLoading)) return
@@ -379,6 +419,10 @@ class CricketViewModel(
                             error = null,
                             quota = result.value.quota ?: it.quota,
                             activeSourceLabel = result.value.activeSourceLabel,
+                            activeKeySource = result.value.activeKeySource,
+                            fallbackNotice = result.value.fallbackNotice,
+                            hasMoreMatches = result.value.hasMore,
+                            nextOffset = result.value.nextOffset,
                             dataFromCache = result.value.fromCache,
                             lastUpdatedLabel = if (result.value.fromCache && it.lastUpdatedLabel != null) {
                                 it.lastUpdatedLabel

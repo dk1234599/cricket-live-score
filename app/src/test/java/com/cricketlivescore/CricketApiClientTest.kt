@@ -145,14 +145,14 @@ class CricketApiClientTest {
     }
 
     @Test
-    fun repositoryAutoMerge_combinesPrimaryAndCricScoreBackupAndCaches() = runTest {
-        // Page 1 of currentMatches (no more pages)
+    fun repositoryAutoMerge_fetchesSinglePageAndCachesWithoutExtraPaginationOrBackupHits() = runTest {
+        // Page 1 of currentMatches (totalRows=50 verifies auto-pagination does NOT fire)
         server.enqueue(
             MockResponse().setResponseCode(200).setBody(
                 """
                 {
                   "status": "success",
-                  "info": { "hitsToday": 3, "hitsLimit": 100, "totalRows": 1 },
+                  "info": { "hitsToday": 3, "hitsLimit": 100, "totalRows": 50 },
                   "data": [
                     { "id": "m-intl", "name": "India vs Australia", "matchType": "test", "status": "Day 2: Tea", "date": "2026-12-31", "teams": ["India", "Australia"] }
                   ]
@@ -160,7 +160,7 @@ class CricketApiClientTest {
                 """.trimIndent()
             )
         )
-        // cricScore backup containing Big Bash match
+        // cricScore backup fetched only when explicitly selected via DataSourceServer.BACKUP
         server.enqueue(
             MockResponse().setResponseCode(200).setBody(
                 """
@@ -189,18 +189,26 @@ class CricketApiClientTest {
         val client = CricketApiClient(apiKey = "k", baseUrl = server.url("/"), clockMillis = { fixedNow })
         val repo = NetworkCricketRepository(client, cacheTtlMillis = 180_000L, clockMillis = { fixedNow })
 
-        val merged = repo.getCurrentMatches(server = DataSourceServer.AUTO_MERGE, forceRefresh = true)
-        assertTrue(merged is ApiResult.Success)
-        val value = (merged as ApiResult.Success).value
-        assertEquals(2, value.matches.size)
-        val bbl = value.matches.first { it.id == "m-bbl" }
+        val primaryOnly = repo.getCurrentMatches(server = DataSourceServer.AUTO_MERGE, forceRefresh = true)
+        assertTrue(primaryOnly is ApiResult.Success)
+        val pVal = (primaryOnly as ApiResult.Success).value
+        assertEquals(1, pVal.matches.size)
+        assertTrue(pVal.hasMore)
+        assertEquals(1, pVal.nextOffset)
+        assertEquals(1, server.requestCount)
+
+        // Cached read skips HTTP completely
+        val cached = repo.getCurrentMatches(server = DataSourceServer.AUTO_MERGE, forceRefresh = false)
+        assertTrue((cached as ApiResult.Success).value.fromCache)
+        assertEquals(1, server.requestCount)
+
+        // Explicit Backup server selection fetches cricScore
+        val backupRes = repo.getCurrentMatches(server = DataSourceServer.BACKUP, forceRefresh = true)
+        assertTrue(backupRes is ApiResult.Success)
+        val bbl = (backupRes as ApiResult.Success).value.matches.first { it.id == "m-bbl" }
         assertEquals(MatchCategory.LEAGUE, bbl.category)
         assertEquals("ADS", bbl.shortCodeForTeam("Adelaide Strikers"))
         assertEquals("167-5 (20)", bbl.innings[0].formattedScoreWithOvers)
-
-        // Cached read skips HTTP
-        val cached = repo.getCurrentMatches(server = DataSourceServer.AUTO_MERGE, forceRefresh = false)
-        assertTrue((cached as ApiResult.Success).value.fromCache)
         assertEquals(2, server.requestCount)
     }
 

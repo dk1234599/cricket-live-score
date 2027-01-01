@@ -22,10 +22,18 @@ import com.cricketlivescore.widget.CricketAppWidgetProvider
 class MainActivity : ComponentActivity() {
 
     private val repository by lazy {
+        val apiKeyManager = com.cricketlivescore.data.api.SharedPrefsApiKeyManager(
+            context = applicationContext,
+            primaryKey = BuildConfig.CRICKET_API_KEY,
+            backupKey = BuildConfig.CRICKET_API_KEY_BACKUP
+        )
         NetworkCricketRepository(
             apiClient = CricketApiClient(
-                apiKey = BuildConfig.CRICKET_API_KEY
-            )
+                apiKey = BuildConfig.CRICKET_API_KEY,
+                backupApiKey = BuildConfig.CRICKET_API_KEY_BACKUP,
+                apiKeyManager = apiKeyManager
+            ),
+            localCache = com.cricketlivescore.data.repository.SharedPrefsLocalCricketCache(applicationContext)
         )
     }
 
@@ -66,6 +74,8 @@ class MainActivity : ComponentActivity() {
                     onPlayerClick = viewModel::openPlayer,
                     onDismissPlayerSheet = viewModel::dismissPlayerSheet,
                     onRefresh = { viewModel.refresh(isUserInitiated = true, forceRefresh = true) },
+                    onLoadMoreMatches = viewModel::loadMoreMatches,
+                    onDismissFallbackNotice = viewModel::dismissFallbackNotice,
                     onRefreshReactions = { viewModel.refreshReactions(forceRefresh = true) },
                     onRefreshNews = { viewModel.refreshNews(forceRefresh = true) },
                     onRefreshScorecard = viewModel::refreshScorecard,

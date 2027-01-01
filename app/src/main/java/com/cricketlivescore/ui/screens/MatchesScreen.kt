@@ -64,6 +64,8 @@ fun MatchesScreen(
     onRefresh: () -> Unit,
     onOpenMatch: (CricketMatch, DetailTab) -> Unit,
     onPinLiveScore: (CricketMatch) -> Unit,
+    onLoadMoreMatches: () -> Unit = {},
+    onDismissFallbackNotice: () -> Unit = {},
     onDismissMatchMoment: (String) -> Unit = {},
     onDismissErrorBanner: () -> Unit,
     modifier: Modifier = Modifier
@@ -235,6 +237,15 @@ fun MatchesScreen(
                         ),
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
+                        if (uiState.fallbackNotice != null) {
+                            item(key = "matches_fallback_notice") {
+                                com.cricketlivescore.ui.components.FallbackNoticeBanner(
+                                    message = uiState.fallbackNotice,
+                                    onDismiss = onDismissFallbackNotice
+                                )
+                            }
+                        }
+
                         if (uiState.error != null) {
                             item(key = "matches_error_banner") {
                                 ErrorBanner(
@@ -255,6 +266,26 @@ fun MatchesScreen(
                                 activeMoment = uiState.activeMatchMoments[match.id],
                                 onDismissMoment = { onDismissMatchMoment(match.id) }
                             )
+                        }
+
+                        if (uiState.hasMoreMatches) {
+                            item(key = "matches_load_more") {
+                                androidx.compose.material3.OutlinedButton(
+                                    onClick = onLoadMoreMatches,
+                                    enabled = !uiState.isLoadingMore,
+                                    border = androidx.compose.foundation.BorderStroke(1.dp, BorderSubtle),
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(vertical = 4.dp)
+                                ) {
+                                    Text(
+                                        text = if (uiState.isLoadingMore) "Loading…" else "Load more matches",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = LiveEmerald
+                                    )
+                                }
+                            }
                         }
                     }
                 }

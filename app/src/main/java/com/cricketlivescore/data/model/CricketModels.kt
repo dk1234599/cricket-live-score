@@ -348,11 +348,21 @@ data class CricketMatch(
 
 private const val MILLIS_PER_HOUR = 60L * 60L * 1000L
 
+enum class ActiveApiSource(val label: String) {
+    PRIMARY_KEY("Primary Key"),
+    BACKUP_KEY("Backup Key"),
+    RSS_FALLBACK("RSS Fallback")
+}
+
 data class MatchesResult(
     val matches: List<CricketMatch>,
     val quota: QuotaInfo?,
     val activeSourceLabel: String = "Primary (currentMatches)",
-    val fromCache: Boolean = false
+    val fromCache: Boolean = false,
+    val activeKeySource: ActiveApiSource = ActiveApiSource.PRIMARY_KEY,
+    val hasMore: Boolean = false,
+    val nextOffset: Int = 0,
+    val fallbackNotice: String? = null
 )
 
 fun MatchDto.toDomain(nowMillis: Long = System.currentTimeMillis()): CricketMatch {
