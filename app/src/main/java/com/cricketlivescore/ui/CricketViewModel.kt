@@ -54,6 +54,10 @@ class CricketViewModel(
         refresh(isUserInitiated = false)
     }
 
+    fun markIntroPlayed() {
+        _uiState.update { it.copy(hasPlayedIntro = true) }
+    }
+
     fun selectMainTab(tab: MainTab) {
         _uiState.update { it.copy(activeMainTab = tab) }
         if (tab == MainTab.NEWS && !hasAttemptedNewsLoad) {

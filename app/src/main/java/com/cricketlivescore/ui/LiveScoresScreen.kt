@@ -56,6 +56,7 @@ import com.cricketlivescore.ui.theme.TextPrimary
 @Composable
 fun LiveScoresScreen(
     uiState: CricketUiState,
+    onIntroComplete: () -> Unit,
     onSelectMainTab: (MainTab) -> Unit,
     onSelectMatchesTab: (MatchesTab) -> Unit,
     onSelectCategoryFilter: (MatchCategoryFilter) -> Unit,
@@ -117,7 +118,10 @@ fun LiveScoresScreen(
                 title = {
                     Column {
                         if (uiState.activeMainTab == MainTab.HOME) {
-                            AnimatedCricketLogo()
+                            AnimatedCricketLogo(
+                                hasPlayedIntro = uiState.hasPlayedIntro,
+                                onIntroComplete = onIntroComplete
+                            )
                         } else {
                             Text(
                                 text = when (uiState.activeMainTab) {

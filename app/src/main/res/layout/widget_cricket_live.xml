@@ -4,13 +4,14 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@drawable/widget_bg"
+    android:gravity="center_vertical"
     android:orientation="vertical"
-    android:paddingLeft="14dp"
-    android:paddingTop="11dp"
-    android:paddingRight="12dp"
-    android:paddingBottom="11dp">
+    android:paddingLeft="12dp"
+    android:paddingTop="7dp"
+    android:paddingRight="10dp"
+    android:paddingBottom="7dp">
 
-    <!-- Header row: live dot + match/series title + Refresh button -->
+    <!-- Row 1: • LIVE • ODI on left | compact Refresh, Prev (⌄), Next (⌃) on right -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
@@ -19,10 +20,10 @@
 
         <ImageView
             android:id="@+id/widget_live_dot"
-            android:layout_width="7dp"
-            android:layout_height="7dp"
-            android:layout_marginEnd="6dp"
-            android:contentDescription="Live status indicator"
+            android:layout_width="6dp"
+            android:layout_height="6dp"
+            android:layout_marginEnd="5dp"
+            android:contentDescription="Live indicator"
             android:src="@drawable/widget_dot_live" />
 
         <TextView
@@ -32,56 +33,45 @@
             android:layout_weight="1"
             android:ellipsize="end"
             android:maxLines="1"
-            android:text="CRICKET LIVE"
-            android:textColor="#98A3B5"
-            android:textSize="11sp"
+            android:text="LIVE • ODI"
+            android:textColor="#9CA3AF"
+            android:textSize="10.5sp"
             android:textStyle="bold" />
 
         <ImageButton
             android:id="@+id/widget_refresh_btn"
-            android:layout_width="28dp"
-            android:layout_height="28dp"
+            android:layout_width="22dp"
+            android:layout_height="22dp"
+            android:layout_marginEnd="3dp"
             android:background="@drawable/widget_refresh_bg"
-            android:contentDescription="Refresh live score"
-            android:padding="5dp"
+            android:contentDescription="Refresh score"
+            android:padding="4dp"
             android:scaleType="fitCenter"
-            android:src="@android:drawable/ic_popup_sync"
-            android:tint="#2EE59D" />
+            android:src="@drawable/ic_widget_refresh" />
+
+        <ImageButton
+            android:id="@+id/widget_prev_btn"
+            android:layout_width="22dp"
+            android:layout_height="22dp"
+            android:layout_marginEnd="3dp"
+            android:background="@drawable/widget_refresh_bg"
+            android:contentDescription="Previous match"
+            android:padding="4dp"
+            android:scaleType="fitCenter"
+            android:src="@drawable/ic_widget_prev" />
+
+        <ImageButton
+            android:id="@+id/widget_next_btn"
+            android:layout_width="22dp"
+            android:layout_height="22dp"
+            android:background="@drawable/widget_refresh_bg"
+            android:contentDescription="Next match"
+            android:padding="4dp"
+            android:scaleType="fitCenter"
+            android:src="@drawable/ic_widget_next" />
     </LinearLayout>
 
-    <!-- Team 1 row -->
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="8dp"
-        android:gravity="center_vertical"
-        android:orientation="horizontal">
-
-        <TextView
-            android:id="@+id/widget_team1_label"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:ellipsize="end"
-            android:maxLines="1"
-            android:text="IND"
-            android:textColor="#F4F7FC"
-            android:textSize="15sp"
-            android:textStyle="bold" />
-
-        <TextView
-            android:id="@+id/widget_team1_score"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:fontFeatureSettings="tnum"
-            android:maxLines="1"
-            android:text="—"
-            android:textColor="#F4F7FC"
-            android:textSize="18sp"
-            android:textStyle="bold" />
-    </LinearLayout>
-
-    <!-- Team 2 row -->
+    <!-- Row 2: Team 1 Flag + Code (+ optional trophy) | Bold Score -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
@@ -90,16 +80,98 @@
         android:orientation="horizontal">
 
         <TextView
-            android:id="@+id/widget_team2_label"
-            android:layout_width="0dp"
+            android:id="@+id/widget_team1_label"
+            android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_weight="1"
             android:ellipsize="end"
             android:maxLines="1"
             android:text="AUS"
-            android:textColor="#98A3B5"
+            android:textColor="#FFFFFF"
+            android:textSize="13.5sp"
+            android:textStyle="bold" />
+
+        <ImageView
+            android:id="@+id/widget_team1_trophy"
+            android:layout_width="13dp"
+            android:layout_height="13dp"
+            android:layout_marginStart="4dp"
+            android:contentDescription="Leading team"
+            android:src="@drawable/ic_widget_trophy"
+            android:visibility="gone" />
+
+        <TextView
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="" />
+
+        <TextView
+            android:id="@+id/widget_team1_overs"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginEnd="5dp"
+            android:fontFeatureSettings="tnum"
+            android:maxLines="1"
+            android:text=""
+            android:textColor="#9CA3AF"
+            android:textSize="10.5sp" />
+
+        <TextView
+            android:id="@+id/widget_team1_score"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:fontFeatureSettings="tnum"
+            android:maxLines="1"
+            android:text="—"
+            android:textColor="#FFFFFF"
             android:textSize="15sp"
             android:textStyle="bold" />
+    </LinearLayout>
+
+    <!-- Row 3: Team 2 Flag + Code (+ optional trophy) | (45.2 ov) Bold Score -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="2dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <TextView
+            android:id="@+id/widget_team2_label"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:text="IND"
+            android:textColor="#FFFFFF"
+            android:textSize="13.5sp"
+            android:textStyle="bold" />
+
+        <ImageView
+            android:id="@+id/widget_team2_trophy"
+            android:layout_width="13dp"
+            android:layout_height="13dp"
+            android:layout_marginStart="4dp"
+            android:contentDescription="Leading team"
+            android:src="@drawable/ic_widget_trophy"
+            android:visibility="gone" />
+
+        <TextView
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="" />
+
+        <TextView
+            android:id="@+id/widget_team2_overs"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginEnd="5dp"
+            android:fontFeatureSettings="tnum"
+            android:maxLines="1"
+            android:text=""
+            android:textColor="#9CA3AF"
+            android:textSize="10.5sp" />
 
         <TextView
             android:id="@+id/widget_team2_score"
@@ -108,22 +180,9 @@
             android:fontFeatureSettings="tnum"
             android:maxLines="1"
             android:text="—"
-            android:textColor="#98A3B5"
-            android:textSize="18sp"
+            android:textColor="#FFFFFF"
+            android:textSize="15sp"
             android:textStyle="bold" />
     </LinearLayout>
-
-    <!-- Status line -->
-    <TextView
-        android:id="@+id/widget_status"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="8dp"
-        android:ellipsize="end"
-        android:maxLines="1"
-        android:text="Tap refresh to load live cricket scores"
-        android:textColor="#2EE59D"
-        android:textSize="11.5sp"
-        android:textStyle="bold" />
 
 </LinearLayout>

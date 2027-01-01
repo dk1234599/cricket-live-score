@@ -11,12 +11,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -33,57 +31,80 @@ import com.cricketlivescore.ui.theme.TextPrimary
 import kotlin.math.abs
 import kotlin.math.sin
 
-private val BALL_CYCLE_COLORS = listOf(
-    Color(0xFFE03445), // Red (Test)
-    Color(0xFFF4F7FC), // White (ODI)
-    Color(0xFFFF6B9E)  // Pink (Day-Night Test)
-)
+private val BALL_RED = Color(0xFFE03445)
+private val BALL_WHITE = Color(0xFFF4F7FC)
+private val BALL_PINK = Color(0xFFFF6B9E)
 
-private val BALL_SEAM_COLORS = listOf(
-    Color(0xFFF8FAFC),
-    Color(0xFF2B3442),
-    Color(0xFF230E18)
-)
+private val SEAM_WHITE = Color(0xFFF8FAFC)
+private val SEAM_DARK = Color(0xFF2B3442)
+private val SEAM_PINK_DARK = Color(0xFF230E18)
 
 /**
- * Compact animated top-left "Cricket Live" logo:
- * - Cycles ball color across Red (Test), White (ODI), and Pink (D/N Test)
- * - Ball bounces in from the left, rolls rapidly toward "Live", and strikes 3 minimalist wickets
- * - Stumps/bails scatter with rotation and fade, then "Cricket Live" slides/fades back cleanly
- *   and rests before looping.
+ * Compact top-left "Cricket Live" launch intro animation.
+ *
+ * Plays EXACTLY ONCE per cold app launch / session (guarded by [hasPlayedIntro]),
+ * then settles cleanly onto the crisp static "Cricket Live" title with no looping.
  */
 @Composable
-fun AnimatedCricketLogo(modifier: Modifier = Modifier) {
+fun AnimatedCricketLogo(
+    hasPlayedIntro: Boolean,
+    onIntroComplete: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    if (hasPlayedIntro) {
+        Box(
+            modifier = modifier
+                .height(28.dp),
+            contentAlignment = Alignment.CenterStart
+        ) {
+            Text(
+                text = "Cricket Live",
+                style = MaterialTheme.typography.headlineSmall.copy(
+                    fontSize = 21.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = (-0.4).sp
+                ),
+                color = TextPrimary,
+                maxLines = 1
+            )
+        }
+        return
+    }
+
     val progress = remember { Animatable(0f) }
-    var cycleIndex by remember { mutableIntStateOf(0) }
 
     LaunchedEffect(Unit) {
-        while (true) {
-            progress.snapTo(0f)
-            progress.animateTo(
-                targetValue = 1f,
-                animationSpec = tween(durationMillis = 6400, easing = LinearEasing)
-            )
-            cycleIndex = (cycleIndex + 1) % BALL_CYCLE_COLORS.size
-        }
+        progress.animateTo(
+            targetValue = 1f,
+            animationSpec = tween(durationMillis = 3200, easing = LinearEasing)
+        )
+        onIntroComplete()
     }
 
     val p = progress.value
-    val nextColorIndex = (cycleIndex + 1) % BALL_CYCLE_COLORS.size
-    val colorBlend = ((p - 0.85f) / 0.15f).coerceIn(0f, 1f)
-    val ballColor = lerp(BALL_CYCLE_COLORS[cycleIndex], BALL_CYCLE_COLORS[nextColorIndex], colorBlend)
-    val seamColor = lerp(BALL_SEAM_COLORS[cycleIndex], BALL_SEAM_COLORS[nextColorIndex], colorBlend)
 
-    // Title visibility: subtle dim/shift during ball rush, then crisp slide+fade back in
+    // Smoothly transition Red (Test) -> White (ODI) -> Pink (D/N Test) during the single launch run
+    val (ballColor, seamColor) = when {
+        p < 0.33f -> {
+            val t = (p / 0.33f).coerceIn(0f, 1f)
+            lerp(BALL_RED, BALL_WHITE, t) to lerp(SEAM_WHITE, SEAM_DARK, t)
+        }
+        else -> {
+            val t = ((p - 0.33f) / 0.33f).coerceIn(0f, 1f)
+            lerp(BALL_WHITE, BALL_PINK, t) to lerp(SEAM_DARK, SEAM_PINK_DARK, t)
+        }
+    }
+
+    // Title smoothly fades/slides into crisp full opacity after impact
     val titleAlpha = when {
-        p < 0.08f -> 0.25f + (p / 0.08f) * 0.2f
-        p < 0.42f -> 0.45f
-        p < 0.58f -> 0.45f + ((p - 0.42f) / 0.16f) * 0.55f
+        p < 0.12f -> 0.25f + (p / 0.12f) * 0.20f
+        p < 0.56f -> 0.45f
+        p < 0.80f -> 0.45f + ((p - 0.56f) / 0.24f) * 0.55f
         else -> 1f
     }
     val titleShiftX = when {
-        p < 0.42f -> 0f
-        p < 0.58f -> (1f - ((p - 0.42f) / 0.16f)) * (-10f)
+        p < 0.56f -> 0f
+        p < 0.80f -> (1f - ((p - 0.56f) / 0.24f)) * (-10f)
         else -> 0f
     }
 
@@ -122,22 +143,18 @@ fun AnimatedCricketLogo(modifier: Modifier = Modifier) {
             val stumpHeight = h * 0.62f
             val stumpGap = w * 0.032f
 
-            // Impact progress: 0 before hit (0.42), 0..1 during scatter (0.42..0.64), reset cleanly in rest (0.76..1.0)
-            val hitT = if (p in 0.42f..0.72f) ((p - 0.42f) / 0.22f).coerceIn(0f, 1f) else 0f
+            val hitT = if (p in 0.56f..0.90f) ((p - 0.56f) / 0.30f).coerceIn(0f, 1f) else 0f
             val stumpsAlpha = when {
-                p < 0.42f -> 1f
-                p < 0.64f -> (1f - ((p - 0.42f) / 0.22f)).coerceIn(0f, 1f)
-                p < 0.74f -> 0f
-                p < 0.86f -> ((p - 0.74f) / 0.12f).coerceIn(0f, 1f)
-                else -> 1f
+                p < 0.56f -> 1f
+                p < 0.90f -> (1f - ((p - 0.56f) / 0.34f)).coerceIn(0f, 1f)
+                else -> 0f
             }
 
-            // 3 minimalist stumps + 2 bails
+            // 3 minimalist stumps + 2 bails that scatter & fade after impact
             if (stumpsAlpha > 0.01f) {
                 val stumpColor = TextPrimary.copy(alpha = stumpsAlpha * 0.92f)
                 val bailColor = LiveEmerald.copy(alpha = stumpsAlpha)
 
-                // Scatter offsets & rotations per stump
                 val stumpSpecs = listOf(
                     Triple(-1, -18f * hitT, -4f * hitT),
                     Triple(0, 26f * hitT, 10f * hitT),
@@ -155,12 +172,11 @@ fun AnimatedCricketLogo(modifier: Modifier = Modifier) {
                             color = stumpColor,
                             topLeft = Offset(baseX - stumpWidth / 2f, topY),
                             size = Size(stumpWidth, stumpHeight),
-                            cornerRadius = androidx.compose.ui.geometry.CornerRadius(stumpWidth / 2f)
+                            cornerRadius = CornerRadius(stumpWidth / 2f)
                         )
                     }
                 }
 
-                // Bails popping upward on impact
                 val bailLift = if (hitT > 0f) -sin(hitT * Math.PI).toFloat() * h * 0.34f - hitT * h * 0.06f else 0f
                 val bailY = groundY - stumpHeight - 2f + bailLift
                 listOf(-0.5f to -34f, 0.5f to 42f).forEach { (slot, rotDeg) ->
@@ -178,8 +194,8 @@ fun AnimatedCricketLogo(modifier: Modifier = Modifier) {
             }
 
             // Tiny impact burst ring
-            if (p in 0.42f..0.52f) {
-                val burstT = (p - 0.42f) / 0.10f
+            if (p in 0.56f..0.72f) {
+                val burstT = (p - 0.56f) / 0.16f
                 drawCircle(
                     color = ballColor.copy(alpha = (1f - burstT) * 0.7f),
                     radius = ballRadius * (0.8f + burstT * 1.9f),
@@ -188,30 +204,27 @@ fun AnimatedCricketLogo(modifier: Modifier = Modifier) {
                 )
             }
 
-            // Cricket ball trajectory: bounce in (0.00..0.28), roll into stumps (0.28..0.44), fade away (0.44..0.58)
-            val ballVisible = p <= 0.58f
-            if (ballVisible) {
-                val ballAlpha = if (p < 0.44f) 1f else (1f - (p - 0.44f) / 0.14f).coerceIn(0f, 1f)
+            // Cricket ball trajectory: bounce in (0.00..0.38), roll rapidly into stumps (0.38..0.56), fade out (0.56..0.76)
+            if (p <= 0.76f) {
+                val ballAlpha = if (p < 0.56f) 1f else (1f - (p - 0.56f) / 0.20f).coerceIn(0f, 1f)
                 val ballX: Float
                 val ballY: Float
                 val spinDeg: Float
 
-                if (p < 0.28f) {
-                    val bt = p / 0.28f
+                if (p < 0.38f) {
+                    val bt = p / 0.38f
                     ballX = -ballRadius + bt * (w * 0.46f + ballRadius)
-                    // 3 damped parabolic bounces
                     val bouncePhase = abs(sin(bt * Math.PI * 3.0)).toFloat()
                     val damping = (1f - bt * 0.72f).coerceAtLeast(0.18f)
                     ballY = groundY - ballRadius - bouncePhase * (h * 0.52f) * damping
                     spinDeg = bt * 520f
                 } else {
-                    val rt = ((p - 0.28f) / 0.16f).coerceIn(0f, 1.4f)
+                    val rt = ((p - 0.38f) / 0.18f).coerceIn(0f, 1.35f)
                     ballX = w * 0.46f + rt * (stumpsBaseX - w * 0.46f)
                     ballY = groundY - ballRadius
                     spinDeg = 520f + rt * 540f
                 }
 
-                // Subtle ground shadow
                 val heightRatio = ((groundY - ballRadius - ballY) / (h * 0.5f)).coerceIn(0f, 1f)
                 drawOval(
                     color = Color.Black.copy(alpha = (0.45f * (1f - heightRatio * 0.6f)) * ballAlpha),
@@ -219,7 +232,6 @@ fun AnimatedCricketLogo(modifier: Modifier = Modifier) {
                     size = Size(ballRadius * 1.8f, 3.5f)
                 )
 
-                // Ball body + rotating seam
                 drawCircle(
                     color = ballColor.copy(alpha = ballAlpha),
                     radius = ballRadius,

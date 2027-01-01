@@ -20,6 +20,7 @@ import com.cricketlivescore.data.model.sortMatchesSmartly
 data class CricketUiState(
     val matches: List<CricketMatch> = emptyList(),
     val activeMainTab: MainTab = MainTab.HOME,
+    val hasPlayedIntro: Boolean = false,
     val selectedMatchesTab: MatchesTab = MatchesTab.LIVE,
     val selectedCategoryFilter: MatchCategoryFilter = MatchCategoryFilter.ALL,
     val selectedServer: DataSourceServer = DataSourceServer.AUTO_MERGE,

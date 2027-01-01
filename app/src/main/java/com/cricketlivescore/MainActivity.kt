@@ -56,6 +56,7 @@ class MainActivity : ComponentActivity() {
 
                 LiveScoresScreen(
                     uiState = uiState,
+                    onIntroComplete = viewModel::markIntroPlayed,
                     onSelectMainTab = viewModel::selectMainTab,
                     onSelectMatchesTab = viewModel::selectMatchesTab,
                     onSelectCategoryFilter = viewModel::selectCategoryFilter,

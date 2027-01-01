@@ -33,6 +33,13 @@ No API key is hardcoded in the repository. It is injected at build time into `Bu
 2. Push to `main` (or trigger **Actions → Build Debug APK → Run workflow**).
 3. Download the **`CricketLiveScore-APK`** artifact (`app-debug.apk`).
 
+#### Smooth In-Place APK Updates
+- **`versionCode`** automatically increments on every CI run (`100 + GITHUB_RUN_NUMBER`, `versionName = 1.0.<run_number>`) so Android never blocks updates as downgrades.
+- **Stable Signing Key**: GitHub Actions automatically caches `~/.android/debug.keystore` across builds so every new APK installs cleanly over the previous version. For permanent off-cache control (e.g., if you keep builds longer than GitHub cache retention), optionally store a base64-encoded keystore in secret `DEBUG_KEYSTORE_BASE64`:
+  ```bash
+  base64 -w 0 ~/.android/debug.keystore
+  ```
+
 ### Local Build
 
 ```bash
@@ -42,4 +49,4 @@ export CRICKET_API_KEY="your_cricapi_key_here"
 
 ---
 
-*Thought and designed by Dharam Karhana*
+*Made with Love by Dharam Karhana 🇮🇳*

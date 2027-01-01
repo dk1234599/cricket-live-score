@@ -98,11 +98,7 @@ fun MatchCard(
 
     val cardBackgroundBrush = when {
         isCarousel -> androidx.compose.ui.graphics.Brush.linearGradient(
-            colors = if (isInternational) {
-                listOf(Color(0xFF0E262E), Color(0xFF121D28), Color(0xFF171A24))
-            } else {
-                listOf(Color(0xFF102422), Color(0xFF131D24), Color(0xFF161A22))
-            }
+            colors = listOf(Color(0xFF1E2229), Color(0xFF20242C))
         )
         isInternational -> androidx.compose.ui.graphics.Brush.linearGradient(
             colors = listOf(Color(0xFF131E29), SurfaceElevated, SurfaceElevated)
@@ -114,11 +110,7 @@ fun MatchCard(
 
     val cardBorderBrush = when {
         isCarousel -> androidx.compose.ui.graphics.Brush.linearGradient(
-            colors = if (isInternational) {
-                listOf(Color(0xFF38BDF8).copy(alpha = 0.65f), Color(0xFF2EE59D).copy(alpha = 0.50f), Color(0xFFF2BE6B).copy(alpha = 0.45f))
-            } else {
-                listOf(Color(0xFF2EE59D).copy(alpha = 0.65f), Color(0xFF38BDF8).copy(alpha = 0.45f))
-            }
+            colors = listOf(Color(0xFF2F3542), Color(0xFF2F3542))
         )
         isInternational -> androidx.compose.ui.graphics.Brush.linearGradient(
             colors = listOf(Color(0xFF38BDF8).copy(alpha = 0.48f), Color(0xFFF2BE6B).copy(alpha = 0.34f), BorderSubtle)
@@ -136,20 +128,19 @@ fun MatchCard(
             .fillMaxWidth()
             .clip(shape)
             .background(cardBackgroundBrush)
-            .border(width = if (isCarousel) 1.3.dp else 1.dp, brush = cardBorderBrush, shape = shape)
+            .border(width = 1.dp, brush = cardBorderBrush, shape = shape)
             .clickable { onOpenDetail(DetailTab.SCORECARD) }
     ) {
         Box(modifier = Modifier.fillMaxWidth()) {
-            // Subtle radial glow behind top header for Featured or International matches
-            if (isCarousel || isInternational) {
-                val glowTint = if (isInternational) Color(0xFF38BDF8).copy(alpha = 0.14f) else LiveEmerald.copy(alpha = 0.12f)
+            // Subtle radial glow behind top header for non-carousel International matches
+            if (!isCarousel && isInternational) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(54.dp)
                         .background(
                             androidx.compose.ui.graphics.Brush.radialGradient(
-                                colors = listOf(glowTint, Color.Transparent),
+                                colors = listOf(Color(0xFF38BDF8).copy(alpha = 0.14f), Color.Transparent),
                                 center = androidx.compose.ui.geometry.Offset(120f, 0f),
                                 radius = 420f
                             )
