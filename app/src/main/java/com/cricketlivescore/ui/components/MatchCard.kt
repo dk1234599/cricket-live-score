@@ -268,8 +268,7 @@ fun MatchCard(
                 FlowRow(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                    itemVerticalAlignment = Alignment.CenterVertically
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Text(
                         text = match.status,
@@ -280,10 +279,14 @@ fun MatchCard(
                         ),
                         color = statusColor,
                         maxLines = if (isCarousel) 1 else 2,
-                        overflow = TextOverflow.Ellipsis
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.align(Alignment.CenterVertically)
                     )
                     conditions.forEach { condition ->
-                        MatchConditionBadge(condition = condition)
+                        MatchConditionBadge(
+                            condition = condition,
+                            modifier = Modifier.align(Alignment.CenterVertically)
+                        )
                     }
                 }
             } else {
