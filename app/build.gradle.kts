@@ -42,6 +42,8 @@ android {
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("String", "CRICKET_API_KEY", "\"$cricketApiKey\"")
+        buildConfigField("String", "AUTHOR_TAG", "\"dharamkarhana\"")
+        buildConfigField("String", "AUTHOR_INITIALS", "\"DK\"")
     }
 
     signingConfigs {
@@ -106,6 +108,7 @@ dependencies {
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.okhttp)
+    implementation(libs.coil.compose)
 
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)

@@ -1,3 +1,4 @@
+// Developed and designed by Dharam Karhana (Dk / dharamkarhana)
 package com.cricketlivescore.data.model
 
 import kotlinx.serialization.Serializable
@@ -208,12 +209,19 @@ data class CricketMatch(
     val seriesName: String?,
     val teams: List<String>,
     val teamShortCodes: Map<String, String>,
+    val teamLogoUrls: Map<String, String> = emptyMap(),
     val innings: List<InningScore>,
     val lifecycle: MatchLifecycle,
     val category: MatchCategory,
     val isWomen: Boolean,
     val sourceTag: String = "currentMatches"
 ) {
+    val conditions: List<MatchCondition>
+        get() = detectMatchConditions(status = status, format = format)
+
+    fun logoUrlForTeam(teamName: String): String? =
+        teamLogoUrls[teamName.trim().lowercase(Locale.US)]
+
     val displayTitle: String
         get() = name.ifBlank {
             if (teams.size >= 2) "${teams[0]} vs ${teams[1]}" else teams.firstOrNull().orEmpty()
@@ -355,6 +363,16 @@ fun MatchDto.toDomain(nowMillis: Long = System.currentTimeMillis()): CricketMatc
             }
         }
     }
+    val logoUrlMap = buildMap {
+        teamInfo.forEach { info ->
+            val url = info.img?.trim()
+            if (info.name.isNotBlank() && !url.isNullOrBlank() &&
+                url.startsWith("https://") && !url.contains("g_cricket", ignoreCase = true)
+            ) {
+                put(info.name.trim().lowercase(Locale.US), url)
+            }
+        }
+    }
     val rawLifecycle = inferLifecycle(
         matchStarted = matchStarted,
         matchEnded = matchEnded,
@@ -387,12 +405,65 @@ fun MatchDto.toDomain(nowMillis: Long = System.currentTimeMillis()): CricketMatc
         seriesName = series?.trim()?.takeIf { it.isNotEmpty() },
         teams = cleanTeams,
         teamShortCodes = shortCodeMap,
+        teamLogoUrls = logoUrlMap,
         innings = mappedInnings,
         lifecycle = lifecycle,
         category = category,
         isWomen = isWomen,
         sourceTag = "currentMatches"
     )
+}
+
+enum class MatchCondition(val label: String) {
+    FOLLOW_ON("F/O"),
+    RAIN("Rain"),
+    BAD_LIGHT("Bad Light"),
+    TEA("Tea"),
+    MEAL("Break"),
+    DRINKS("Drinks"),
+    STUMPS("Stumps"),
+    CLOUDY("Cloudy")
+}
+
+/**
+ * Detects cricket match-condition and break states from status text without false positives
+ * on words like "Today" or "Friday".
+ */
+fun detectMatchConditions(status: String, format: MatchFormat): List<MatchCondition> {
+    val s = status.trim().lowercase(Locale.US)
+    if (s.isEmpty()) return emptyList()
+    val result = mutableListOf<MatchCondition>()
+
+    if (format == MatchFormat.TEST &&
+        (s.contains("follow on") || s.contains("follow-on") || Regex("""\bf/o\b""").containsMatchIn(s))
+    ) {
+        result.add(MatchCondition.FOLLOW_ON)
+    }
+    if (s.contains("rain") || s.contains("wet outfield") || s.contains("wet ") || s.contains("drizzle")) {
+        result.add(MatchCondition.RAIN)
+    }
+    if (s.contains("bad light") || s.contains("light stopped") || s.contains("poor light")) {
+        result.add(MatchCondition.BAD_LIGHT)
+    }
+    if (Regex("""\btea\b""").containsMatchIn(s)) {
+        result.add(MatchCondition.TEA)
+    }
+    if (Regex("""\b(lunch|dinner)\b""").containsMatchIn(s)) {
+        result.add(MatchCondition.MEAL)
+    }
+    if (Regex("""\bdrinks\b""").containsMatchIn(s)) {
+        result.add(MatchCondition.DRINKS)
+    }
+    if (Regex("""\b(stumps|end of day|close of play|day ended)\b""").containsMatchIn(s) ||
+        (format == MatchFormat.TEST && Regex("""\bclose\b""").containsMatchIn(s))
+    ) {
+        result.add(MatchCondition.STUMPS)
+    }
+    if (s.contains("cloudy") || s.contains("overcast")) {
+        result.add(MatchCondition.CLOUDY)
+    }
+
+    return result.distinct()
 }
 
 fun CricScoreDto.toDomain(nowMillis: Long = System.currentTimeMillis()): CricketMatch {

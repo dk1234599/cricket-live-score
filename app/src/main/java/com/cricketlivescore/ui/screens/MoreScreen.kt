@@ -1,3 +1,4 @@
+// Developed and designed by Dharam Karhana (Dk / dharamkarhana)
 package com.cricketlivescore.ui.screens
 
 import androidx.compose.foundation.background
@@ -25,6 +26,7 @@ import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Widgets
 import androidx.compose.material3.Button
@@ -46,6 +48,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.cricketlivescore.AppAttribution
 import com.cricketlivescore.BuildConfig
 import com.cricketlivescore.data.model.DataSourceServer
 import com.cricketlivescore.ui.CricketUiState
@@ -60,6 +63,7 @@ import com.cricketlivescore.ui.theme.SurfaceElevatedHigh
 import com.cricketlivescore.ui.theme.TextMuted
 import com.cricketlivescore.ui.theme.TextPrimary
 import com.cricketlivescore.ui.theme.TextSecondary
+import com.cricketlivescore.utils.MatchShareFormatter
 
 @Composable
 fun MoreScreen(
@@ -348,6 +352,17 @@ fun MoreScreen(
             }
         )
 
+        // Share App card button
+        ShareAppCardButton(
+            onClick = {
+                MatchShareFormatter.shareText(
+                    context = context,
+                    text = MatchShareFormatter.formatAppShareText(),
+                    chooserTitle = "Share Cricket Live"
+                )
+            }
+        )
+
         // Theme & Privacy Info
         Text(
             text = "ABOUT",
@@ -385,7 +400,7 @@ fun MoreScreen(
             MoreInfoRow(
                 icon = Icons.Rounded.Info,
                 title = "Version",
-                value = "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})"
+                value = "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}) • ${AppAttribution.TAG}"
             )
         }
 
@@ -405,7 +420,7 @@ fun MoreScreen(
             contentAlignment = Alignment.Center
         ) {
             Text(
-                text = "Made with Love by Dharam Karhana \uD83C\uDDEE\uD83C\uDDF3",
+                text = AppAttribution.CREDIT_LINE,
                 style = androidx.compose.ui.text.TextStyle(
                     brush = creditGradient,
                     fontWeight = FontWeight.Bold,
@@ -413,6 +428,40 @@ fun MoreScreen(
                     letterSpacing = 0.3.sp
                 ),
                 textAlign = TextAlign.Center
+            )
+        }
+    }
+}
+
+@Composable
+private fun ShareAppCardButton(onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(SurfaceElevated)
+            .border(1.dp, BorderSubtle, RoundedCornerShape(16.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Icon(
+            imageVector = Icons.Rounded.Share,
+            contentDescription = null,
+            tint = TextPrimary,
+            modifier = Modifier.size(21.dp)
+        )
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = "Share App",
+                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                color = TextPrimary
+            )
+            Text(
+                text = "Send Cricket Live to friends (${AppAttribution.HANDLE})",
+                style = MaterialTheme.typography.bodySmall,
+                color = TextSecondary
             )
         }
     }

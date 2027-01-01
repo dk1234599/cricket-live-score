@@ -1,3 +1,4 @@
+// Developed and designed by Dharam Karhana (Dk / dharamkarhana)
 package com.cricketlivescore.ui.screens
 
 import androidx.compose.animation.animateColorAsState

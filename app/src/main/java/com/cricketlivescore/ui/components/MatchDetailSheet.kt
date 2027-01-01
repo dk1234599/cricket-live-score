@@ -1,3 +1,4 @@
+// Developed and designed by Dharam Karhana (Dk / dharamkarhana)
 package com.cricketlivescore.ui.components
 
 import android.content.Intent
@@ -9,6 +10,8 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -29,6 +32,7 @@ import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.SportsCricket
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -80,10 +84,11 @@ import com.cricketlivescore.ui.theme.SurfaceSheet
 import com.cricketlivescore.ui.theme.TextMuted
 import com.cricketlivescore.ui.theme.TextPrimary
 import com.cricketlivescore.ui.theme.TextSecondary
+import com.cricketlivescore.utils.MatchShareFormatter
 import java.net.URLEncoder
 import java.util.Locale
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun MatchDetailSheet(
     match: CricketMatch,
@@ -125,7 +130,7 @@ fun MatchDetailSheet(
                 .padding(horizontal = 16.dp)
                 .padding(top = 4.dp, bottom = 32.dp)
         ) {
-            // Top badges + Pin / Refresh controls
+            // Top badges + Pin / Share / Refresh controls
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -162,6 +167,23 @@ fun MatchDetailSheet(
                         }
                     }
                     IconButton(
+                        onClick = {
+                            MatchShareFormatter.shareText(
+                                context = context,
+                                text = MatchShareFormatter.formatMatchShareText(match),
+                                chooserTitle = "Share match score"
+                            )
+                        },
+                        modifier = Modifier.size(34.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Share,
+                            contentDescription = "Share match",
+                            tint = TextSecondary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                    IconButton(
                         onClick = onRefreshScorecard,
                         enabled = !isScorecardLoading,
                         modifier = Modifier.size(34.dp)
@@ -188,7 +210,8 @@ fun MatchDetailSheet(
                     TeamFlagBadge(
                         teamName = match.teams[0],
                         teamCode = match.shortCodeForTeam(match.teams[0]),
-                        size = 26.dp
+                        size = 26.dp,
+                        logoUrl = match.logoUrlForTeam(match.teams[0])
                     )
                     Text(
                         text = "${match.shortCodeForTeam(match.teams[0])} vs ${match.shortCodeForTeam(match.teams[1])}",
@@ -198,7 +221,8 @@ fun MatchDetailSheet(
                     TeamFlagBadge(
                         teamName = match.teams[1],
                         teamCode = match.shortCodeForTeam(match.teams[1]),
-                        size = 26.dp
+                        size = 26.dp,
+                        logoUrl = match.logoUrlForTeam(match.teams[1])
                     )
                 }
                 Spacer(modifier = Modifier.height(2.dp))
@@ -269,30 +293,50 @@ fun MatchDetailSheet(
                 MatchLifecycle.UPCOMING -> TextPrimary
             }
 
-            Row(
+            val resolvedStatus = scorecard?.status?.takeIf { it.isNotBlank() } ?: match.status
+            val conditions = remember(resolvedStatus, match.format) {
+                com.cricketlivescore.data.model.detectMatchConditions(resolvedStatus, match.format)
+            }
+
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(12.dp))
                     .background(statusBg)
                     .border(1.dp, statusBorder, RoundedCornerShape(12.dp))
                     .padding(horizontal = 12.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.Top,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                Icon(
-                    imageVector = Icons.Rounded.Info,
-                    contentDescription = null,
-                    tint = statusColor,
-                    modifier = Modifier.padding(top = 1.dp).size(16.dp)
-                )
-                Text(
-                    text = scorecard?.status?.takeIf { it.isNotBlank() } ?: match.status,
-                    style = MaterialTheme.typography.bodySmall.copy(
-                        fontWeight = FontWeight.Medium,
-                        fontSize = 13.sp
-                    ),
-                    color = statusColor
-                )
+                Row(
+                    verticalAlignment = Alignment.Top,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Info,
+                        contentDescription = null,
+                        tint = statusColor,
+                        modifier = Modifier.padding(top = 1.dp).size(16.dp)
+                    )
+                    Text(
+                        text = resolvedStatus,
+                        style = MaterialTheme.typography.bodySmall.copy(
+                            fontWeight = FontWeight.Medium,
+                            fontSize = 13.sp
+                        ),
+                        color = statusColor
+                    )
+                }
+                if (conditions.isNotEmpty()) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.padding(start = 24.dp)
+                    ) {
+                        conditions.forEach { condition ->
+                            MatchConditionBadge(condition = condition)
+                        }
+                    }
+                }
             }
 
             Spacer(modifier = Modifier.height(16.dp))

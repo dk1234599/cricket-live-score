@@ -1,6 +1,8 @@
+// Developed and designed by Dharam Karhana (Dk / dharamkarhana)
 package com.cricketlivescore.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -28,6 +30,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -48,6 +51,9 @@ import com.cricketlivescore.ui.theme.OledBackground
 import com.cricketlivescore.ui.theme.SurfaceElevated
 import com.cricketlivescore.ui.theme.TextMuted
 import com.cricketlivescore.ui.theme.TextPrimary
+
+private val LiveTabActiveBg = Color(0xFF23272F)
+private val LiveTabActiveBorder = Color(0xFF3A414E)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -72,16 +78,30 @@ fun MatchesScreen(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp),
+                .padding(horizontal = 16.dp, vertical = 6.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             MatchesTab.entries.forEach { tab ->
                 val selected = tab == uiState.selectedMatchesTab
+                val isLiveSelected = selected && tab == MatchesTab.LIVE
                 val count = uiState.countsByMatchesTab[tab] ?: 0
+                val tabShape = RoundedCornerShape(10.dp)
+                val tabBg = when {
+                    isLiveSelected -> LiveTabActiveBg
+                    selected -> SurfaceElevated
+                    else -> Color.Transparent
+                }
+                val tabBorderColor = when {
+                    isLiveSelected -> LiveTabActiveBorder
+                    selected -> BorderSubtle
+                    else -> Color.Transparent
+                }
                 Column(
                     modifier = Modifier
                         .weight(1f)
-                        .clip(RoundedCornerShape(topStart = 10.dp, topEnd = 10.dp))
+                        .clip(tabShape)
+                        .background(tabBg)
+                        .border(width = if (selected) 1.dp else 0.dp, color = tabBorderColor, shape = tabShape)
                         .clickable { onSelectTab(tab) }
                         .padding(top = 10.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
@@ -95,7 +115,11 @@ fun MatchesScreen(
                             style = MaterialTheme.typography.titleSmall.copy(
                                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
                             ),
-                            color = if (selected) TextPrimary else TextMuted
+                            color = when {
+                                isLiveSelected -> Color.White
+                                selected -> TextPrimary
+                                else -> TextMuted
+                            }
                         )
                         if (uiState.hasData && count > 0) {
                             Text(
@@ -108,13 +132,13 @@ fun MatchesScreen(
                             )
                         }
                     }
-                    Spacer(modifier = Modifier.height(10.dp))
+                    Spacer(modifier = Modifier.height(8.dp))
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(2.5.dp)
                             .clip(RoundedCornerShape(999.dp))
-                            .background(if (selected) LiveEmerald else OledBackground)
+                            .background(if (selected) LiveEmerald else Color.Transparent)
                     )
                 }
             }
