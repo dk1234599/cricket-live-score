@@ -5,8 +5,10 @@ import com.cricketlivescore.data.api.CricketReactionsClient
 import com.cricketlivescore.data.api.ReactionRssSource
 import com.cricketlivescore.data.model.ReactionPlatform
 import kotlinx.coroutines.test.runTest
+import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
+import okhttp3.mockwebserver.RecordedRequest
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -49,9 +51,15 @@ class CricketReactionsClientTest {
             </channel></rss>
         """.trimIndent()
 
-        server.enqueue(MockResponse().setResponseCode(200).setBody(ytXml))
-        server.enqueue(MockResponse().setResponseCode(500))
-        server.enqueue(MockResponse().setResponseCode(200).setBody(hotstarXml))
+        // Use deterministic path-based Dispatcher since feeds are fetched concurrently
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse = when (request.path) {
+                "/yt" -> MockResponse().setResponseCode(200).setBody(ytXml)
+                "/ig" -> MockResponse().setResponseCode(500)
+                "/hs" -> MockResponse().setResponseCode(200).setBody(hotstarXml)
+                else -> MockResponse().setResponseCode(404)
+            }
+        }
 
         val client = CricketReactionsClient(
             sources = listOf(

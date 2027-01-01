@@ -406,11 +406,11 @@ fun MoreScreen(
         ) {
             Text(
                 text = "Made with Love by Dharam Karhana \uD83C\uDDEE\uD83C\uDDF3",
-                style = MaterialTheme.typography.bodyMedium.copy(
+                style = androidx.compose.ui.text.TextStyle(
+                    brush = creditGradient,
                     fontWeight = FontWeight.Bold,
                     fontSize = 13.5.sp,
-                    letterSpacing = 0.3.sp,
-                    brush = creditGradient
+                    letterSpacing = 0.3.sp
                 ),
                 textAlign = TextAlign.Center
             )
