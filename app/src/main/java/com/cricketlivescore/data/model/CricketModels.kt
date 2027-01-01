@@ -220,6 +220,16 @@ data class CricketMatch(
     val conditions: List<MatchCondition>
         get() = detectMatchConditions(status = status, format = format)
 
+    val testDay: Int?
+        get() = detectTestMatchDay(
+            format = format,
+            lifecycle = lifecycle,
+            status = status,
+            name = name,
+            startMillis = sortTimestampMillis,
+            nowMillis = System.currentTimeMillis()
+        )
+
     fun logoUrlForTeam(teamName: String): String? =
         teamLogoUrls[teamName.trim().lowercase(Locale.US)]
 
@@ -465,6 +475,42 @@ fun detectMatchConditions(status: String, format: MatchFormat): List<MatchCondit
     }
 
     return result.distinct()
+}
+
+/**
+ * Detects the current day (1..5) of a Test match from status/name text first, falling back
+ * to elapsed days since `startMillis` for actively live Test matches.
+ * Returns null for non-Test formats or when day cannot be inferred.
+ */
+fun detectTestMatchDay(
+    format: MatchFormat,
+    lifecycle: MatchLifecycle,
+    status: String,
+    name: String,
+    startMillis: Long,
+    nowMillis: Long = System.currentTimeMillis()
+): Int? {
+    if (format != MatchFormat.TEST) return null
+
+    val combined = "$status $name"
+    val dayMatch = Regex("""\bday\s*([1-5])\b""", RegexOption.IGNORE_CASE).find(combined)
+    if (dayMatch != null) {
+        return dayMatch.groupValues[1].toIntOrNull()
+    }
+
+    val ordinalMatch = Regex("""\b([1-5])(?:st|nd|rd|th)\s+day\b""", RegexOption.IGNORE_CASE).find(combined)
+    if (ordinalMatch != null) {
+        return ordinalMatch.groupValues[1].toIntOrNull()
+    }
+
+    if (lifecycle == MatchLifecycle.LIVE && startMillis > 0L && nowMillis >= startMillis) {
+        val elapsedHours = (nowMillis - startMillis) / MILLIS_PER_HOUR
+        if (elapsedHours < 6L * 24L) {
+            return ((elapsedHours / 24L).toInt() + 1).coerceIn(1, 5)
+        }
+    }
+
+    return null
 }
 
 fun CricScoreDto.toDomain(nowMillis: Long = System.currentTimeMillis()): CricketMatch {

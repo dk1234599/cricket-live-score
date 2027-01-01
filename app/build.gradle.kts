@@ -16,7 +16,7 @@ val ciRunNumber: Int = (System.getenv("VERSION_CODE")
     ?: System.getenv("GITHUB_RUN_NUMBER"))
     ?.toIntOrNull()
     ?.takeIf { it > 0 }
-    ?: 2
+    ?: 3
 val appVersionCode: Int = 100 + ciRunNumber
 val appVersionName: String = "1.0.$ciRunNumber"
 

@@ -167,6 +167,9 @@ fun MatchDetailSheet(
                         staggerKey = "detail_${match.id}"
                     )
                     FormatBadge(format = match.format, label = match.displayFormatLabel)
+                    match.testDay?.let { day ->
+                        TestDayBadge(day = day)
+                    }
                     LifecycleBadge(lifecycle = match.lifecycle)
                 }
 
@@ -433,8 +436,12 @@ fun MatchDetailSheet(
                                 Spacer(modifier = Modifier.height(12.dp))
                             }
 
+                            val latestBall = commentary?.balls?.firstOrNull()
                             FullInningScorecardSection(
                                 inning = inningsList[safeIndex],
+                                isLiveInning = isLive && safeIndex == inningsList.lastIndex,
+                                latestCommentaryBatsman = latestBall?.batsman,
+                                latestCommentaryBowler = latestBall?.bowler,
                                 onPlayerClick = onPlayerClick
                             )
 
@@ -769,8 +776,18 @@ private fun CommentaryBallRow(ball: com.cricketlivescore.data.model.CommentaryBa
 @Composable
 private fun FullInningScorecardSection(
     inning: InningCard,
+    isLiveInning: Boolean,
+    latestCommentaryBatsman: String?,
+    latestCommentaryBowler: String?,
     onPlayerClick: (String, String) -> Unit
 ) {
+    val activeBatterRoles = remember(inning.batting, latestCommentaryBatsman) {
+        resolveActiveBatterRoles(inning.batting, latestCommentaryBatsman)
+    }
+    val currentBowlerIdx = remember(inning.bowling, latestCommentaryBowler, isLiveInning) {
+        resolveCurrentBowlerIndex(inning.bowling, latestCommentaryBowler, isLiveInning)
+    }
+
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         // Batting Table
         if (inning.batting.isNotEmpty()) {
@@ -805,6 +822,7 @@ private fun FullInningScorecardSection(
                 inning.batting.forEachIndexed { idx, row ->
                     BattingTableRow(
                         row = row,
+                        activeRole = activeBatterRoles[idx],
                         onClick = { onPlayerClick(row.playerId, row.name) }
                     )
                     if (idx < inning.batting.lastIndex) {
@@ -903,6 +921,7 @@ private fun FullInningScorecardSection(
                 inning.bowling.forEachIndexed { idx, row ->
                     BowlingTableRow(
                         row = row,
+                        isCurrentBowler = idx == currentBowlerIdx,
                         onClick = { onPlayerClick(row.playerId, row.name) }
                     )
                     if (idx < inning.bowling.lastIndex) {
@@ -917,6 +936,7 @@ private fun FullInningScorecardSection(
 @Composable
 private fun BattingTableRow(
     row: BattingRow,
+    activeRole: ActiveBatterRole?,
     onClick: () -> Unit
 ) {
     Row(
@@ -927,16 +947,27 @@ private fun BattingTableRow(
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column(modifier = Modifier.weight(1f).padding(end = 6.dp)) {
-            Text(
-                text = row.name + if (row.isNotOut) "*" else "",
-                style = MaterialTheme.typography.bodySmall.copy(
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 13.sp
-                ),
-                color = if (row.isNotOut) LiveEmerald else TextPrimary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
+                Text(
+                    text = row.name,
+                    style = MaterialTheme.typography.bodySmall.copy(
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 13.sp
+                    ),
+                    color = if (row.isNotOut) LiveEmerald else TextPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false)
+                )
+                when (activeRole) {
+                    ActiveBatterRole.ON_STRIKE -> OnStrikeBatterIcon(size = 17.dp)
+                    ActiveBatterRole.NON_STRIKER -> NonStrikerBatterIcon(size = 17.dp)
+                    null -> if (row.isNotOut) NonStrikerBatterIcon(size = 16.dp)
+                }
+            }
             Text(
                 text = row.dismissalText,
                 style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
@@ -956,6 +987,7 @@ private fun BattingTableRow(
 @Composable
 private fun BowlingTableRow(
     row: BowlingRow,
+    isCurrentBowler: Boolean,
     onClick: () -> Unit
 ) {
     Row(
@@ -965,17 +997,26 @@ private fun BowlingTableRow(
             .padding(horizontal = 12.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(
-            text = row.name,
-            style = MaterialTheme.typography.bodySmall.copy(
-                fontWeight = FontWeight.SemiBold,
-                fontSize = 13.sp
-            ),
-            color = TextPrimary,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f).padding(end = 6.dp)
-        )
+        Row(
+            modifier = Modifier.weight(1f).padding(end = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            Text(
+                text = row.name,
+                style = MaterialTheme.typography.bodySmall.copy(
+                    fontWeight = if (isCurrentBowler) FontWeight.Bold else FontWeight.SemiBold,
+                    fontSize = 13.sp
+                ),
+                color = TextPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false)
+            )
+            if (isCurrentBowler) {
+                CurrentBowlerBallIcon(size = 13.dp)
+            }
+        }
         StatCell(String.format(Locale.US, "%.1f", row.overs), widthDp = 34)
         StatCell(row.maidens.toString(), widthDp = 26)
         StatCell(row.runs.toString(), widthDp = 32)

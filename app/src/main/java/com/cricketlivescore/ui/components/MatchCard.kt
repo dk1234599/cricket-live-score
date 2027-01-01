@@ -108,8 +108,9 @@ fun MatchCard(
     onDismissMoment: () -> Unit = {}
 ) {
     val context = LocalContext.current
-    val shape = RoundedCornerShape(18.dp)
     val isLive = match.lifecycle == MatchLifecycle.LIVE
+    val isFeaturedLive = isCarousel && isLive
+    val shape = RoundedCornerShape(if (isFeaturedLive) 20.dp else 18.dp)
     val isInternational = match.category == MatchCategory.INTERNATIONAL
     val isLeague = match.category == MatchCategory.LEAGUE
 
@@ -129,6 +130,9 @@ fun MatchCard(
     }
 
     val cardBorderBrush = when {
+        isFeaturedLive -> androidx.compose.ui.graphics.Brush.linearGradient(
+            colors = listOf(Color(0xFF10B981), Color(0xFF10B981))
+        )
         isLive -> androidx.compose.ui.graphics.Brush.linearGradient(
             colors = listOf(LiveCardBorder, LiveCardBorder)
         )
@@ -151,7 +155,7 @@ fun MatchCard(
             .fillMaxWidth()
             .clip(shape)
             .background(cardBackgroundBrush)
-            .border(width = 1.dp, brush = cardBorderBrush, shape = shape)
+            .border(width = if (isFeaturedLive) 1.5.dp else 1.dp, brush = cardBorderBrush, shape = shape)
             .clickable { onOpenDetail(DetailTab.SCORECARD) }
     ) {
         Box(modifier = Modifier.fillMaxWidth()) {
@@ -186,7 +190,7 @@ fun MatchCard(
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 14.dp)
             ) {
-            // Top header: Match number/name • Series + W/M badge + alternating icon + LIVE/format pill
+            // Top header: Match number/name • Series + W/M badge + alternating icon + LIVE/format pill (+ D1-D5 for Tests)
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -205,7 +209,7 @@ fun MatchCard(
 
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
                     GenderBadge(isWomen = match.isWomen)
                     FormatBallIcon(
@@ -219,6 +223,9 @@ fun MatchCard(
                         LifecycleBadge(lifecycle = match.lifecycle)
                     } else {
                         FormatBadge(format = match.format, label = match.displayFormatLabel)
+                    }
+                    match.testDay?.let { day ->
+                        TestDayBadge(day = day)
                     }
                 }
             }
@@ -669,6 +676,37 @@ fun FormatBadge(
             text = label,
             style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
             color = fg
+        )
+    }
+}
+
+/**
+ * Compact D1–D5 pill badge displayed beside the TEST / LIVE pill for Test matches.
+ */
+@Composable
+fun TestDayBadge(
+    day: Int,
+    modifier: Modifier = Modifier
+) {
+    val safeDay = day.coerceIn(1, 5)
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(5.dp))
+            .background(FormatTestContainer)
+            .border(0.8.dp, FormatTestAmber.copy(alpha = 0.65f), RoundedCornerShape(5.dp))
+            .padding(horizontal = 5.5.dp, vertical = 2.5.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = "D$safeDay",
+            style = MaterialTheme.typography.labelSmall.copy(
+                fontSize = 9.5.sp,
+                fontWeight = FontWeight.ExtraBold,
+                letterSpacing = 0.2.sp,
+                fontFeatureSettings = "tnum"
+            ),
+            color = FormatTestAmber,
+            maxLines = 1
         )
     }
 }
