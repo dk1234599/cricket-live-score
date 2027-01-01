@@ -5,8 +5,10 @@ import com.cricketlivescore.data.api.ApiResult
 import com.cricketlivescore.data.api.CricketNewsClient
 import com.cricketlivescore.data.api.RssFeedSource
 import kotlinx.coroutines.test.runTest
+import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
+import okhttp3.mockwebserver.RecordedRequest
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -62,8 +64,13 @@ class CricketNewsClientTest {
             </rss>
         """.trimIndent()
 
-        server.enqueue(MockResponse().setResponseCode(200).setBody(googleXml))
-        server.enqueue(MockResponse().setResponseCode(200).setBody(espnXml))
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse = when (request.path) {
+                "/google" -> MockResponse().setResponseCode(200).setBody(googleXml)
+                "/espn" -> MockResponse().setResponseCode(200).setBody(espnXml)
+                else -> MockResponse().setResponseCode(404)
+            }
+        }
 
         val sources = listOf(
             RssFeedSource("Google News", server.url("/google").toString()),
@@ -78,14 +85,12 @@ class CricketNewsClientTest {
         assertEquals(2, feed.loadedSources.size)
         assertTrue(feed.failedSources.isEmpty())
 
-        // Sorted newest first
         assertEquals("BBL showdown: Stars aim to bounce back", feed.articles[0].title)
         assertEquals("ESPNcricinfo", feed.articles[0].sourceName)
         assertEquals("India clinch thrilling T20I win over Australia", feed.articles[1].title)
         assertEquals("Cricbuzz", feed.articles[1].sourceName)
         assertEquals("Adelaide Strikers & Melbourne Stars preview", feed.articles[2].title)
 
-        // Cached second read makes zero extra requests
         val cachedResult = client.fetchNews(forceRefresh = false)
         assertTrue((cachedResult as ApiResult.Success).value.fromCache)
         assertEquals(2, server.requestCount)
@@ -103,8 +108,13 @@ class CricketNewsClientTest {
             </channel></rss>
         """.trimIndent()
 
-        server.enqueue(MockResponse().setResponseCode(500))
-        server.enqueue(MockResponse().setResponseCode(200).setBody(validXml))
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse = when (request.path) {
+                "/fail" -> MockResponse().setResponseCode(500)
+                "/ok" -> MockResponse().setResponseCode(200).setBody(validXml)
+                else -> MockResponse().setResponseCode(404)
+            }
+        }
 
         val client = CricketNewsClient(
             sources = listOf(
@@ -123,8 +133,10 @@ class CricketNewsClientTest {
 
     @Test
     fun fetchNews_whenAllFeedsFail_returnsNetworkError() = runTest {
-        server.enqueue(MockResponse().setResponseCode(503))
-        server.enqueue(MockResponse().setResponseCode(503))
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse =
+                MockResponse().setResponseCode(503)
+        }
 
         val client = CricketNewsClient(
             sources = listOf(

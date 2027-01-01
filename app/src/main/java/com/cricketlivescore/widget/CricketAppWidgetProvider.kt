@@ -99,10 +99,11 @@ class CricketAppWidgetProvider : AppWidgetProvider() {
          */
         fun saveSnapshot(context: Context, matches: List<CricketMatch>) {
             val now = System.currentTimeMillis()
-            val prioritized = buildList {
-                addAll(matches.filter { it.isActivelyLive(now) })
-                addAll(matches.filter { it.lifecycle == MatchLifecycle.RESULT && it !in this })
-                addAll(matches.filter { it.lifecycle == MatchLifecycle.UPCOMING && it !in this })
+            val seenIds = mutableSetOf<String>()
+            val prioritized = buildList<CricketMatch> {
+                matches.filter { it.isActivelyLive(now) && seenIds.add(it.id) }.forEach(::add)
+                matches.filter { it.lifecycle == MatchLifecycle.RESULT && seenIds.add(it.id) }.forEach(::add)
+                matches.filter { it.lifecycle == MatchLifecycle.UPCOMING && seenIds.add(it.id) }.forEach(::add)
             }.take(MAX_CACHED_MATCHES)
 
             if (prioritized.isEmpty()) return
