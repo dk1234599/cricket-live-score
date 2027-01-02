@@ -3,7 +3,6 @@ package com.cricketlivescore.data.model
 
 import java.util.Locale
 import kotlin.math.exp
-import kotlin.math.floor
 import kotlin.math.roundToInt
 
 data class WinProbability(
@@ -53,13 +52,6 @@ fun computeWinProbability(match: CricketMatch): WinProbability? {
         team2Percent = p2,
         note = note
     )
-}
-
-private fun oversToBalls(overs: Double): Int {
-    if (overs <= 0.0) return 0
-    val whole = floor(overs).toInt()
-    val frac = ((overs - whole) * 10.0).roundToInt()
-    return if (frac in 0..5) whole * 6 + frac else (overs * 6.0).roundToInt()
 }
 
 /**
