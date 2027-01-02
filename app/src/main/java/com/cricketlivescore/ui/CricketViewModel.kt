@@ -304,11 +304,12 @@ class CricketViewModel(
                                 archivedScorecardCount = repository.getArchivedScorecardCount()
                             )
                         }
+                        val scVenue = result.value.venue?.trim()
                         if (_uiState.value.selectedVenueWeather == null &&
-                            !result.value.venue.isNullOrBlank() &&
-                            !result.value.venue.equals(match.venue, ignoreCase = true)
+                            !scVenue.isNullOrEmpty() &&
+                            !scVenue.equals(match.venue, ignoreCase = true)
                         ) {
-                            loadWeatherForVenue(match.id, result.value.venue, match.lifecycle == MatchLifecycle.LIVE)
+                            loadWeatherForVenue(match.id, scVenue, match.lifecycle == MatchLifecycle.LIVE)
                         }
                         if (match.lifecycle == MatchLifecycle.LIVE) {
                             recordMomentEvents(

@@ -99,7 +99,17 @@ jobs:
           keytool -list -keystore "$HOME/.android/debug.keystore" -storepass android -alias androiddebugkey | grep -E "Alias name|SHA256" || true
 
       - name: Run unit tests
-        run: ./gradlew testDebugUnitTest --no-daemon
+        run: |
+          set +e
+          ./gradlew testDebugUnitTest --no-daemon > /tmp/gradle-test.log 2>&1
+          RC=$?
+          cat /tmp/gradle-test.log
+          if [ $RC -ne 0 ]; then
+            grep -E "^e: |FAILED$|FAILURE:|What went wrong:|AssertionError" /tmp/gradle-test.log | head -n 8 | while IFS= read -r line; do
+              echo "::error::$line"
+            done
+          fi
+          exit $RC
 
       - name: Build debug APK
         env:
