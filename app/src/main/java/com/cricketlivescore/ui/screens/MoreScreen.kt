@@ -107,7 +107,7 @@ fun MoreScreen(
                 .background(cardTheme.background)
                 .border(1.dp, cardTheme.subtleBorder, RoundedCornerShape(18.dp))
                 .padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -117,31 +117,74 @@ fun MoreScreen(
                 Icon(
                     imageVector = Icons.Rounded.DarkMode,
                     contentDescription = null,
-                    tint = uiState.selectedCardTheme.accent,
+                    tint = cardTheme.accent,
                     modifier = Modifier.size(18.dp)
                 )
                 Text(
-                    text = "Active: ${uiState.selectedCardTheme.label} (saved locally)",
+                    text = "Active: ${cardTheme.label} (saved locally)",
                     style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
-                    color = TextSecondary
+                    color = cardTheme.secondaryText
                 )
             }
 
+            // Live mini card preview
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(cardTheme.background)
+                    .border(1.2.dp, cardTheme.accent, RoundedCornerShape(12.dp))
+                    .padding(horizontal = 12.dp, vertical = 9.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column {
+                    Text(
+                        text = "IND vs AUS • LIVE",
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp),
+                        color = cardTheme.secondaryText
+                    )
+                    Text(
+                        text = "IND 276-4 (45.2)",
+                        style = MaterialTheme.typography.titleSmall.copy(
+                            fontWeight = FontWeight.Bold,
+                            fontFeatureSettings = "tnum"
+                        ),
+                        color = cardTheme.primaryText
+                    )
+                }
+                Text(
+                    text = "SCORECARD",
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontSize = 9.5.sp,
+                        fontWeight = FontWeight.Bold
+                    ),
+                    color = cardTheme.accent
+                )
+            }
+
+            // Curated Presets
+            Text(
+                text = "PRESETS",
+                style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp, letterSpacing = 0.7.sp),
+                color = cardTheme.secondaryText,
+                modifier = Modifier.padding(horizontal = 2.dp)
+            )
             com.cricketlivescore.ui.theme.OledCardTheme.entries.forEach { palette ->
-                val selected = palette == uiState.selectedCardTheme
+                val selected = palette.id == cardTheme.id
                 val shape = RoundedCornerShape(12.dp)
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(shape)
-                        .background(if (selected) palette.background else SurfaceElevatedHigh.copy(alpha = 0.45f))
+                        .background(if (selected) palette.surfaceHigh else palette.background)
                         .border(
-                            width = if (selected) 1.4.dp else 1.dp,
-                            color = if (selected) palette.accent else BorderSubtle,
+                            width = if (selected) 1.5.dp else 0.9.dp,
+                            color = if (selected) palette.accent else palette.subtleBorder,
                             shape = shape
                         )
                         .clickable { onSelectCardTheme(palette) }
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                        .padding(horizontal = 11.dp, vertical = 9.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
@@ -150,10 +193,9 @@ fun MoreScreen(
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                         modifier = Modifier.weight(1f)
                     ) {
-                        // Mini OLED swatch showing bg + accent + text preview
                         Box(
                             modifier = Modifier
-                                .size(30.dp)
+                                .size(26.dp)
                                 .clip(CircleShape)
                                 .background(palette.background)
                                 .border(2.dp, palette.accent, CircleShape),
@@ -161,7 +203,7 @@ fun MoreScreen(
                         ) {
                             Box(
                                 modifier = Modifier
-                                    .size(9.dp)
+                                    .size(8.dp)
                                     .clip(CircleShape)
                                     .background(palette.primaryText)
                             )
@@ -169,15 +211,16 @@ fun MoreScreen(
                         Column {
                             Text(
                                 text = palette.label,
-                                style = MaterialTheme.typography.titleSmall.copy(
-                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                                style = MaterialTheme.typography.bodySmall.copy(
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
+                                    fontSize = 12.5.sp
                                 ),
-                                color = if (selected) palette.primaryText else TextPrimary
+                                color = palette.primaryText
                             )
                             Text(
                                 text = palette.subtitle,
-                                style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
-                                color = if (selected) palette.secondaryText else TextSecondary
+                                style = MaterialTheme.typography.bodySmall.copy(fontSize = 10.sp),
+                                color = palette.secondaryText
                             )
                         }
                     }
@@ -187,6 +230,103 @@ fun MoreScreen(
                             contentDescription = "Selected theme",
                             tint = palette.accent,
                             modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+            }
+
+            // Dual-Panel Independent Customizer
+            val activeBg = com.cricketlivescore.ui.theme.CardBackgroundOption.fromId(cardTheme.bgOptionId)
+            val activeFg = com.cricketlivescore.ui.theme.CardAccentTextOption.fromId(cardTheme.accentOptionId)
+
+            HorizontalDivider(color = cardTheme.subtleBorder, thickness = 0.75.dp)
+
+            Text(
+                text = "PANEL 1 • BACKGROUND / CARD COLOR",
+                style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp, letterSpacing = 0.7.sp),
+                color = cardTheme.secondaryText,
+                modifier = Modifier.padding(horizontal = 2.dp)
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                com.cricketlivescore.ui.theme.CardBackgroundOption.entries.forEach { bgOpt ->
+                    val selected = bgOpt.id == cardTheme.bgOptionId
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(bgOpt.background)
+                            .border(
+                                width = if (selected) 1.8.dp else 1.dp,
+                                color = if (selected) cardTheme.accent else bgOpt.subtleBorder,
+                                shape = RoundedCornerShape(10.dp)
+                            )
+                            .clickable {
+                                onSelectCardTheme(com.cricketlivescore.ui.theme.OledCardTheme.custom(bgOpt, activeFg))
+                            }
+                            .padding(vertical = 8.dp, horizontal = 2.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(16.dp)
+                                .clip(CircleShape)
+                                .background(bgOpt.background)
+                                .border(1.2.dp, if (selected) cardTheme.accent else bgOpt.subtleBorder, CircleShape)
+                        )
+                        Text(
+                            text = bgOpt.label,
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.5.sp),
+                            color = if (selected) cardTheme.accent else TextSecondary,
+                            maxLines = 1
+                        )
+                    }
+                }
+            }
+
+            Text(
+                text = "PANEL 2 • TEXT / ACCENT COLOR",
+                style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp, letterSpacing = 0.7.sp),
+                color = cardTheme.secondaryText,
+                modifier = Modifier.padding(horizontal = 2.dp)
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                com.cricketlivescore.ui.theme.CardAccentTextOption.entries.forEach { fgOpt ->
+                    val selected = fgOpt.id == cardTheme.accentOptionId
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(cardTheme.surfaceHigh)
+                            .border(
+                                width = if (selected) 1.8.dp else 1.dp,
+                                color = if (selected) fgOpt.accent else cardTheme.subtleBorder,
+                                shape = RoundedCornerShape(10.dp)
+                            )
+                            .clickable {
+                                onSelectCardTheme(com.cricketlivescore.ui.theme.OledCardTheme.custom(activeBg, fgOpt))
+                            }
+                            .padding(vertical = 8.dp, horizontal = 2.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(16.dp)
+                                .clip(CircleShape)
+                                .background(fgOpt.accent)
+                        )
+                        Text(
+                            text = fgOpt.label,
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.5.sp),
+                            color = if (selected) fgOpt.accent else cardTheme.secondaryText,
+                            maxLines = 1
                         )
                     }
                 }

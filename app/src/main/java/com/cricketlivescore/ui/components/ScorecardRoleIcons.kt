@@ -509,13 +509,21 @@ fun computeYetToBatPlayers(
         .map { parsePlayerNameMarkers(it.name).cleanName.lowercase(Locale.US) }
         .toSet()
 
+    val maxRemaining = (11 - alreadyBattedNames.size).coerceAtLeast(0)
+    if (maxRemaining == 0) return emptyList()
+
+    val isBenchOrSub: (String, String) -> Boolean = { rawName, rawRole ->
+        val txt = "$rawName $rawRole".lowercase(Locale.US)
+        Regex("""\b(bench|sub|substitute|reserve|unused|concussion|injury cover|12th man)\b""").containsMatchIn(txt)
+    }
+
     val candidates = LinkedHashMap<String, Triple<String, String, Boolean>>() // lowerName -> (id, displayName, didBowl)
     val squadRoles = mutableMapOf<String, String>()
 
-    // 1. API yetToBat / didNotBat
+    // 1. API yetToBat / didNotBat (confirmed Playing XI)
     inning.yetToBat.forEach { p ->
         val k = parsePlayerNameMarkers(p.name).cleanName.lowercase(Locale.US)
-        if (k.isNotEmpty() && k !in alreadyBattedNames) {
+        if (k.isNotEmpty() && k !in alreadyBattedNames && !isBenchOrSub(p.name, "")) {
             candidates.putIfAbsent(k, Triple(p.playerId, p.name.trim(), false))
         }
     }
@@ -525,33 +533,13 @@ fun computeYetToBatPlayers(
         val d = row.dismissalText.lowercase(Locale.US)
         if (d.contains("did not bat") || d.contains("yet to bat")) {
             val k = parsePlayerNameMarkers(row.name).cleanName.lowercase(Locale.US)
-            if (k.isNotEmpty()) candidates.putIfAbsent(k, Triple(row.playerId, row.name.trim(), false))
-        }
-    }
-
-    // 3. Teammates from match_squad matching this batting inning's team name
-    if (matchSquad != null && matchSquad.teams.isNotEmpty()) {
-        val inningLower = inning.inning.trim().lowercase(Locale.US)
-        val matchedTeam = matchSquad.teams.firstOrNull { team ->
-            val tn = team.teamName.trim().lowercase(Locale.US)
-            val sn = team.shortName.trim().lowercase(Locale.US)
-            (tn.isNotEmpty() && inningLower.contains(tn)) ||
-                (sn.length >= 2 && Regex("""\b${Regex.escape(sn)}\b""").containsMatchIn(inningLower))
-        } ?: matchSquad.teams.maxByOrNull { team ->
-            team.players.count { p ->
-                parsePlayerNameMarkers(p.name).cleanName.lowercase(Locale.US) in alreadyBattedNames
-            }
-        }
-        matchedTeam?.players?.forEach { sp ->
-            val cleanLower = parsePlayerNameMarkers(sp.name).cleanName.lowercase(Locale.US)
-            if (sp.role.isNotBlank()) squadRoles[cleanLower] = sp.role
-            if (cleanLower.isNotEmpty() && cleanLower !in alreadyBattedNames) {
-                candidates.putIfAbsent(cleanLower, Triple(sp.id, sp.name.trim(), false))
+            if (k.isNotEmpty() && !isBenchOrSub(row.name, "")) {
+                candidates.putIfAbsent(k, Triple(row.playerId, row.name.trim(), false))
             }
         }
     }
 
-    // 4. Teammates who bowled in an opposing inning (different inning name)
+    // 3. Teammates who bowled in an opposing inning (100% confirmed in Playing XI!)
     val thisInningKey = inning.inning.trim().lowercase(Locale.US)
     allInnings.forEach { other ->
         if (other.inning.trim().lowercase(Locale.US) != thisInningKey && other.bowling.isNotEmpty()) {
@@ -568,8 +556,37 @@ fun computeYetToBatPlayers(
         }
     }
 
+    // 4. Playing XI lookup from match_squad: record roles always, but ONLY add unconfirmed names
+    // if the API returned an actual Playing XI (<= 11 non-bench players) so bench players NEVER leak in!
+    if (matchSquad != null && matchSquad.teams.isNotEmpty()) {
+        val inningLower = inning.inning.trim().lowercase(Locale.US)
+        val matchedTeam = matchSquad.teams.firstOrNull { team ->
+            val tn = team.teamName.trim().lowercase(Locale.US)
+            val sn = team.shortName.trim().lowercase(Locale.US)
+            (tn.isNotEmpty() && inningLower.contains(tn)) ||
+                (sn.length >= 2 && Regex("""\b${Regex.escape(sn)}\b""").containsMatchIn(inningLower))
+        } ?: matchSquad.teams.maxByOrNull { team ->
+            team.players.count { p ->
+                parsePlayerNameMarkers(p.name).cleanName.lowercase(Locale.US) in alreadyBattedNames
+            }
+        }
+        val activeSquad = matchedTeam?.players.orEmpty().filterNot { isBenchOrSub(it.name, it.role) }
+        activeSquad.forEach { sp ->
+            val cleanLower = parsePlayerNameMarkers(sp.name).cleanName.lowercase(Locale.US)
+            if (sp.role.isNotBlank()) squadRoles[cleanLower] = sp.role
+        }
+        if (activeSquad.size in 1..11) {
+            activeSquad.forEach { sp ->
+                val cleanLower = parsePlayerNameMarkers(sp.name).cleanName.lowercase(Locale.US)
+                if (cleanLower.isNotEmpty() && cleanLower !in alreadyBattedNames) {
+                    candidates.putIfAbsent(cleanLower, Triple(sp.id, sp.name.trim(), false))
+                }
+            }
+        }
+    }
+
     val fmtNorm = formatLabel.lowercase(Locale.US)
-    return candidates.entries.map { (cleanLower, triple) ->
+    return candidates.entries.take(maxRemaining).map { (cleanLower, triple) ->
         val (id, name, didBowl) = triple
         val profile = knownProfiles[id]
             ?: knownProfiles.values.firstOrNull { namesLikelyMatch(it.name, cleanLower) }

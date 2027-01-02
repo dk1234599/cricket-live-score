@@ -36,9 +36,21 @@ class OledThemeAndScoreDiffTest {
 
     @Test
     fun oledCardTheme_containsExactRequestedPalettesAndCycles() {
+        assertEquals(0xFF0B0D10.toInt(), OledCardTheme.OLED_BLACK_WHITE.background.toArgb())
+        assertEquals(0xFFFFFFFF.toInt(), OledCardTheme.OLED_BLACK_WHITE.primaryText.toArgb())
+        assertEquals(0xFF261A14.toInt(), OledCardTheme.ESPRESSO_YELLOW.background.toArgb())
+        assertEquals(0xFFFDE047.toInt(), OledCardTheme.ESPRESSO_YELLOW.primaryText.toArgb())
         assertEquals(0xFF211610.toInt(), OledCardTheme.WARM_ESPRESSO.background.toArgb())
         assertEquals(0xFF0F1A16.toInt(), OledCardTheme.OBSIDIAN_EMERALD.background.toArgb())
         assertEquals(0xFF1B160E.toInt(), OledCardTheme.MIDNIGHT_AMBER.background.toArgb())
+
+        val custom = OledCardTheme.custom(
+            com.cricketlivescore.ui.theme.CardBackgroundOption.MIDNIGHT_NAVY,
+            com.cricketlivescore.ui.theme.CardAccentTextOption.SOFT_YELLOW
+        )
+        val restored = OledCardTheme.fromId(custom.id)
+        assertEquals(0xFF0F172A.toInt(), restored.background.toArgb())
+        assertEquals(0xFFFDE047.toInt(), restored.accent.toArgb())
 
         val prefs = InMemoryCardThemePreferences()
         assertEquals(OledCardTheme.OBSIDIAN_EMERALD, prefs.loadTheme())

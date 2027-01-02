@@ -11,6 +11,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -27,7 +28,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
@@ -36,18 +36,24 @@ import androidx.compose.ui.unit.sp
 import com.cricketlivescore.data.model.BowlingRow
 import java.util.Locale
 
-enum class BattingMilestoneBadge(val label: String) {
-    CAP_100("100+ Silver Cap"),
-    CAP_200("200+ Gold Cap"),
-    CAP_300("300+ Platinum Cap"),
-    CAP_400("400+ Ruby Crown Cap"),
+enum class BattingMilestoneBadge(val label: String, val letters: String? = null) {
+    CENTURY_1("100–199 Century", "C"),
+    CENTURY_2("200–299 Double Century", "CC"),
+    CENTURY_3("300–399 Triple Century", "CCC"),
+    CENTURY_4("400+ Quadruple Century", "CCCC"),
     DUCK("Duck (0 runs)"),
     GOLDEN_DUCK("Golden Duck (0 off 1)")
 }
 
 enum class LeadershipRole(val badge: String) {
-    CAPTAIN("C"),
-    VICE_CAPTAIN("VC")
+    CAPTAIN("c"),
+    VICE_CAPTAIN("vc")
+}
+
+enum class BowlerPerformance {
+    BEST,
+    EXPENSIVE,
+    NEUTRAL
 }
 
 data class ParsedPlayerLabel(
@@ -57,7 +63,7 @@ data class ParsedPlayerLabel(
 )
 
 /**
- * Computes which milestone cap or duck icon to display next to a batter's name.
+ * Computes golden century letter badges (C / CC / CCC / CCCC) or animated Duck / Golden Duck icons.
  */
 fun resolveBattingMilestone(
     runs: Int,
@@ -66,14 +72,14 @@ fun resolveBattingMilestone(
     dismissalText: String
 ): BattingMilestoneBadge? {
     return when {
-        runs >= 400 -> BattingMilestoneBadge.CAP_400
-        runs >= 300 -> BattingMilestoneBadge.CAP_300
-        runs >= 200 -> BattingMilestoneBadge.CAP_200
-        runs >= 100 -> BattingMilestoneBadge.CAP_100
+        runs >= 400 -> BattingMilestoneBadge.CENTURY_4
+        runs >= 300 -> BattingMilestoneBadge.CENTURY_3
+        runs >= 200 -> BattingMilestoneBadge.CENTURY_2
+        runs >= 100 -> BattingMilestoneBadge.CENTURY_1
         runs == 0 && !isNotOut -> {
             val d = dismissalText.trim().lowercase(Locale.US)
             val nonOut = d.isEmpty() || d.contains("did not bat") || d.contains("yet to bat") ||
-                d.contains("absent") || d.contains("retired hurt") || d.contains("retired not out")
+                d.contains("absent") || isRetiredHurt(dismissalText) || d.contains("retired not out")
             if (nonOut) null
             else if (balls == 1) BattingMilestoneBadge.GOLDEN_DUCK
             else BattingMilestoneBadge.DUCK
@@ -83,8 +89,21 @@ fun resolveBattingMilestone(
 }
 
 /**
- * Identifies the IPL-style Purple Cap bowler (highest wickets >= 1, tie-broken by lowest economy,
- * then fewest runs conceded).
+ * Detects whether a batter's dismissal/status text indicates they are retired hurt.
+ */
+fun isRetiredHurt(dismissalText: String): Boolean {
+    val d = dismissalText.trim().lowercase(Locale.US)
+    if (d.isEmpty()) return false
+    return d.contains("retired hurt") ||
+        d.contains("ret hurt") ||
+        d.contains("ret. hurt") ||
+        d.contains("retired - hurt") ||
+        d.contains("retired-hurt")
+}
+
+/**
+ * Identifies the leading/most effective bowler index (highest wickets >= 1, tie-broken by lowest
+ * economy, then fewest runs conceded).
  */
 fun resolvePurpleCapBowlerIndex(bowling: List<BowlingRow>): Int? {
     val withWickets = bowling.mapIndexedNotNull { idx, row ->
@@ -96,6 +115,31 @@ fun resolvePurpleCapBowlerIndex(bowling: List<BowlingRow>): Int? {
             .thenBy { it.second.economy }
             .thenBy { it.second.runs }
     )?.first
+}
+
+/**
+ * Classifies each bowler in an inning as [BowlerPerformance.BEST] (crisp green),
+ * [BowlerPerformance.EXPENSIVE] (darkish red for high economy & low/no wickets vs inning avg),
+ * or [BowlerPerformance.NEUTRAL].
+ */
+fun classifyBowlerPerformance(bowling: List<BowlingRow>): Map<Int, BowlerPerformance> {
+    if (bowling.isEmpty()) return emptyMap()
+    val bestIdx = resolvePurpleCapBowlerIndex(bowling)
+    val eligible = bowling.filter { it.overs >= 1.0 }
+    val avgEcon = if (eligible.isNotEmpty()) eligible.map { it.economy }.average() else 0.0
+
+    return bowling.indices.associateWith { idx ->
+        val row = bowling[idx]
+        when {
+            idx == bestIdx -> BowlerPerformance.BEST
+            row.overs >= 1.0 && (
+                (row.economy >= avgEcon + 1.5 && row.wickets <= 1) ||
+                    (row.economy >= avgEcon + 0.8 && row.wickets == 0 && avgEcon >= 4.0) ||
+                    (row.economy >= 10.0 && row.wickets == 0)
+                ) -> BowlerPerformance.EXPENSIVE
+            else -> BowlerPerformance.NEUTRAL
+        }
+    }
 }
 
 /**
@@ -135,7 +179,8 @@ fun parsePlayerNameMarkers(
 }
 
 /**
- * Compact crisp `C` (Captain) or `VC` (Vice-Captain) pill badge.
+ * Compact superscript/hanging lowercase `c` (Captain) or `vc` (Vice-Captain) badge aligned cleanly
+ * near the top-right edge of a player's name.
  */
 @Composable
 fun LeadershipBadge(
@@ -144,7 +189,7 @@ fun LeadershipBadge(
 ) {
     val (fg, bg, border) = when (role) {
         LeadershipRole.CAPTAIN -> Triple(
-            Color(0xFFFBBF24),
+            Color(0xFFFDE047),
             Color(0xFF332508),
             Color(0xFFD97706)
         )
@@ -156,25 +201,70 @@ fun LeadershipBadge(
     }
     Box(
         modifier = modifier
-            .clip(RoundedCornerShape(4.dp))
+            .offset(y = (-4).dp)
+            .clip(RoundedCornerShape(3.dp))
             .background(bg)
-            .border(0.7.dp, border, RoundedCornerShape(4.dp))
-            .padding(horizontal = 4.dp, vertical = 1.dp),
+            .border(0.6.dp, border, RoundedCornerShape(3.dp))
+            .padding(horizontal = 3.dp, vertical = 0.5.dp),
         contentAlignment = Alignment.Center
     ) {
         Text(
             text = role.badge,
-            fontSize = 8.5.sp,
+            fontSize = 8.sp,
             fontWeight = FontWeight.ExtraBold,
             color = fg,
-            lineHeight = 10.sp
+            lineHeight = 9.sp
         )
     }
 }
 
 /**
- * Renders milestone caps (100 Silver, 200 Gold, 300 Platinum/Diamond, 400+ Ruby-Gold Crown)
- * or animated waddling Duck / shimmering Golden Duck icons next to batters' names.
+ * Crisp medical kit / red-and-white plus (`+`) icon for retired hurt batters.
+ */
+@Composable
+fun RetiredHurtIcon(
+    modifier: Modifier = Modifier,
+    size: Dp = 14.dp
+) {
+    Canvas(modifier = modifier.size(size)) {
+        val w = this.size.width
+        val h = this.size.height
+        // Rounded red medical kit tile
+        drawRoundRect(
+            color = Color(0xFFDC2626),
+            topLeft = Offset(w * 0.06f, h * 0.14f),
+            size = Size(w * 0.88f, h * 0.78f),
+            cornerRadius = CornerRadius(w * 0.18f, w * 0.18f)
+        )
+        // Small handle arch on top
+        drawRoundRect(
+            color = Color(0xFF991B1B),
+            topLeft = Offset(w * 0.32f, h * 0.04f),
+            size = Size(w * 0.36f, h * 0.14f),
+            cornerRadius = CornerRadius(w * 0.06f, w * 0.06f)
+        )
+        // Crisp white medical plus (+) cross
+        val barThickness = (w * 0.18f).coerceAtLeast(1.8f)
+        drawLine(
+            color = Color.White,
+            start = Offset(w * 0.50f, h * 0.30f),
+            end = Offset(w * 0.50f, h * 0.76f),
+            strokeWidth = barThickness,
+            cap = StrokeCap.Round
+        )
+        drawLine(
+            color = Color.White,
+            start = Offset(w * 0.27f, h * 0.53f),
+            end = Offset(w * 0.73f, h * 0.53f),
+            strokeWidth = barThickness,
+            cap = StrokeCap.Round
+        )
+    }
+}
+
+/**
+ * Renders bold Golden century letter badges (`C`, `CC`, `CCC`, `CCCC`) or animated waddling
+ * Duck / shimmering Golden Duck icons next to batters' names.
  */
 @Composable
 fun BattingMilestoneIcon(
@@ -182,36 +272,29 @@ fun BattingMilestoneIcon(
     modifier: Modifier = Modifier,
     size: Dp = 16.dp
 ) {
+    val letters = badge.letters
+    if (letters != null) {
+        Box(
+            modifier = modifier
+                .clip(RoundedCornerShape(4.dp))
+                .background(Color(0xFF332605))
+                .border(0.8.dp, Color(0xFFEAB308), RoundedCornerShape(4.dp))
+                .padding(horizontal = 4.dp, vertical = 1.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = letters,
+                fontSize = 9.sp,
+                fontWeight = FontWeight.Black,
+                color = Color(0xFFFACC15),
+                letterSpacing = 0.2.sp,
+                lineHeight = 10.sp
+            )
+        }
+        return
+    }
+
     when (badge) {
-        BattingMilestoneBadge.CAP_100 -> CricketCapIcon(
-            modifier = modifier,
-            size = size,
-            crownColors = listOf(Color(0xFFF1F5F9), Color(0xFF94A3B8), Color(0xFF64748B)),
-            brimColor = Color(0xFFCBD5E1),
-            accentGem = null
-        )
-        BattingMilestoneBadge.CAP_200 -> CricketCapIcon(
-            modifier = modifier,
-            size = size,
-            crownColors = listOf(Color(0xFFFEF08A), Color(0xFFF59E0B), Color(0xFFB45309)),
-            brimColor = Color(0xFFFBBF24),
-            accentGem = Color(0xFFFFFFFF)
-        )
-        BattingMilestoneBadge.CAP_300 -> CricketCapIcon(
-            modifier = modifier,
-            size = size,
-            crownColors = listOf(Color(0xFFECFEFF), Color(0xFF67E8F9), Color(0xFF0EA5E9)),
-            brimColor = Color(0xFFE0F2FE),
-            accentGem = Color(0xFFFFFFFF)
-        )
-        BattingMilestoneBadge.CAP_400 -> CricketCapIcon(
-            modifier = modifier,
-            size = size,
-            crownColors = listOf(Color(0xFFFDA4AF), Color(0xFFE11D48), Color(0xFF9F1239)),
-            brimColor = Color(0xFFFBBF24),
-            accentGem = Color(0xFFFDE047),
-            drawCrownPoints = true
-        )
         BattingMilestoneBadge.DUCK -> AnimatedDuckIcon(
             modifier = modifier,
             size = size,
@@ -222,6 +305,7 @@ fun BattingMilestoneIcon(
             size = size,
             isGolden = true
         )
+        else -> Unit
     }
 }
 
@@ -233,29 +317,9 @@ fun PurpleCapIcon(
     modifier: Modifier = Modifier,
     size: Dp = 16.dp
 ) {
-    CricketCapIcon(
-        modifier = modifier,
-        size = size,
-        crownColors = listOf(Color(0xFFD8B4FE), Color(0xFFA855F7), Color(0xFF7E22CE)),
-        brimColor = Color(0xFF9333EA),
-        accentGem = Color(0xFFFAF5FF)
-    )
-}
-
-@Composable
-private fun CricketCapIcon(
-    modifier: Modifier = Modifier,
-    size: Dp = 16.dp,
-    crownColors: List<Color>,
-    brimColor: Color,
-    accentGem: Color? = null,
-    drawCrownPoints: Boolean = false
-) {
     Canvas(modifier = modifier.size(size)) {
         val w = this.size.width
         val h = this.size.height
-
-        // Cap crown dome
         val crown = Path().apply {
             moveTo(w * 0.14f, h * 0.66f)
             quadraticTo(w * 0.14f, h * 0.24f, w * 0.50f, h * 0.24f)
@@ -264,45 +328,22 @@ private fun CricketCapIcon(
         }
         drawPath(
             path = crown,
-            brush = Brush.verticalGradient(colors = crownColors, startY = h * 0.22f, endY = h * 0.70f)
+            brush = Brush.verticalGradient(
+                colors = listOf(Color(0xFFD8B4FE), Color(0xFFA855F7), Color(0xFF7E22CE)),
+                startY = h * 0.22f,
+                endY = h * 0.70f
+            )
         )
-
-        // Visor / brim extending forward-right
         drawRoundRect(
-            color = brimColor,
+            color = Color(0xFF9333EA),
             topLeft = Offset(w * 0.12f, h * 0.62f),
             size = Size(w * 0.84f, h * 0.18f),
             cornerRadius = CornerRadius(h * 0.09f, h * 0.09f)
         )
-
-        // Optional ruby/diamond sparkle button or 400+ gold crown peaks
-        if (drawCrownPoints) {
-            val crownPath = Path().apply {
-                moveTo(w * 0.28f, h * 0.30f)
-                lineTo(w * 0.34f, h * 0.12f)
-                lineTo(w * 0.45f, h * 0.24f)
-                lineTo(w * 0.50f, h * 0.08f)
-                lineTo(w * 0.56f, h * 0.24f)
-                lineTo(w * 0.66f, h * 0.12f)
-                lineTo(w * 0.70f, h * 0.30f)
-                close()
-            }
-            drawPath(crownPath, color = Color(0xFFFDE047))
-        } else {
-            drawCircle(
-                color = accentGem ?: crownColors.first(),
-                radius = w * 0.08f,
-                center = Offset(w * 0.48f, h * 0.24f)
-            )
-        }
-
-        // Subtle stitched seam ridge on crown
-        drawLine(
-            color = Color.White.copy(alpha = 0.45f),
-            start = Offset(w * 0.48f, h * 0.28f),
-            end = Offset(w * 0.58f, h * 0.60f),
-            strokeWidth = (w * 0.05f).coerceAtLeast(0.7f),
-            cap = StrokeCap.Round
+        drawCircle(
+            color = Color(0xFFFAF5FF),
+            radius = w * 0.08f,
+            center = Offset(w * 0.48f, h * 0.24f)
         )
     }
 }
@@ -350,13 +391,11 @@ private fun AnimatedDuckIcon(
         val beakColor = if (isGolden) Color(0xFFFB7185) else Color(0xFFF97316)
 
         rotate(degrees = waddle, pivot = Offset(w * 0.5f, h * 0.68f)) {
-            // Duck body
             drawOval(
                 color = bodyColor,
                 topLeft = Offset(w * 0.14f, h * 0.46f),
                 size = Size(w * 0.64f, h * 0.38f)
             )
-            // Tail tip
             val tail = Path().apply {
                 moveTo(w * 0.18f, h * 0.58f)
                 lineTo(w * 0.08f, h * 0.44f)
@@ -364,19 +403,16 @@ private fun AnimatedDuckIcon(
                 close()
             }
             drawPath(tail, color = bodyColor)
-            // Wing
             drawOval(
                 color = wingColor,
                 topLeft = Offset(w * 0.28f, h * 0.56f),
                 size = Size(w * 0.32f, h * 0.18f)
             )
-            // Head
             drawCircle(
                 color = bodyColor,
                 radius = w * 0.18f,
                 center = Offset(w * 0.66f, h * 0.36f)
             )
-            // Beak
             val beak = Path().apply {
                 moveTo(w * 0.80f, h * 0.34f)
                 lineTo(w * 0.96f, h * 0.38f)
@@ -384,7 +420,6 @@ private fun AnimatedDuckIcon(
                 close()
             }
             drawPath(beak, color = beakColor)
-            // Eye
             drawCircle(
                 color = Color(0xFF0F172A),
                 radius = w * 0.038f,

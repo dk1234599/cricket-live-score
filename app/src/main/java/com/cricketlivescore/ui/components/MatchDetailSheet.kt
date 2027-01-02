@@ -417,10 +417,11 @@ fun MatchDetailSheet(
                         }
 
                         scorecard != null && scorecard.hasDetailedTables -> {
-                            val inningsList = scorecard.innings
+                            val cardTheme = com.cricketlivescore.ui.theme.LocalCardTheme.current
+                            val inningsList = remember(scorecard.innings) { scorecard.innings.asReversed() }
                             val safeIndex = selectedInningIndex.coerceIn(0, inningsList.lastIndex)
 
-                            // Innings-by-innings tabs
+                            // Innings-by-innings tabs (live/current innings always first on the left)
                             if (inningsList.size > 1) {
                                 Row(
                                     modifier = Modifier
@@ -433,22 +434,22 @@ fun MatchDetailSheet(
                                         Box(
                                             modifier = Modifier
                                                 .clip(RoundedCornerShape(999.dp))
-                                                .background(if (active) LiveEmeraldContainer else SurfaceElevated)
+                                                .background(if (active) cardTheme.accentContainer else cardTheme.background)
                                                 .border(
                                                     1.dp,
-                                                    if (active) LiveEmeraldBorder else BorderSubtle,
+                                                    if (active) cardTheme.accent else cardTheme.subtleBorder,
                                                     RoundedCornerShape(999.dp)
                                                 )
                                                 .clickable { selectedInningIndex = idx }
                                                 .padding(horizontal = 12.dp, vertical = 7.dp)
                                         ) {
                                             Text(
-                                                text = inn.inning.ifBlank { "Innings ${idx + 1}" },
+                                                text = inn.inning.ifBlank { "Innings ${inningsList.size - idx}" },
                                                 style = MaterialTheme.typography.labelSmall.copy(
                                                     fontSize = 11.sp,
                                                     letterSpacing = 0.1.sp
                                                 ),
-                                                color = if (active) LiveEmerald else TextSecondary,
+                                                color = if (active) cardTheme.accent else cardTheme.secondaryText,
                                                 maxLines = 1
                                             )
                                         }
@@ -460,8 +461,8 @@ fun MatchDetailSheet(
                             val latestBall = localCommentaryBalls.firstOrNull() ?: commentary?.balls?.firstOrNull()
                             FullInningScorecardSection(
                                 inning = inningsList[safeIndex],
-                                allInnings = inningsList,
-                                isLiveInning = isLive && safeIndex == inningsList.lastIndex,
+                                allInnings = scorecard.innings,
+                                isLiveInning = isLive && safeIndex == 0,
                                 latestCommentaryBatsman = latestBall?.batsman,
                                 latestCommentaryBowler = latestBall?.bowler,
                                 knownPlayerProfiles = knownPlayerProfiles,
@@ -530,7 +531,7 @@ fun MatchDetailSheet(
 
                 DetailTab.LIVE_ANIMATION -> {
                     val activeInning = scorecard?.innings?.let { list ->
-                        if (list.isNotEmpty()) list[selectedInningIndex.coerceIn(0, list.lastIndex)] else null
+                        if (list.isNotEmpty()) list.asReversed()[selectedInningIndex.coerceIn(0, list.lastIndex)] else null
                     }
                     LiveGroundAnimationSection(
                         match = match,
@@ -1060,6 +1061,7 @@ private fun FullInningScorecardSection(
                     StatCell("ECON", widthDp = 44, isHeader = true)
                 }
 
+                val bowlerPerf = remember(inning.bowling) { classifyBowlerPerformance(inning.bowling) }
                 inning.bowling.forEachIndexed { idx, row ->
                     val skill = remember(row.name, inning.batting) {
                         resolveBowlerSkill(row.name, inning.batting)
@@ -1069,6 +1071,7 @@ private fun FullInningScorecardSection(
                         skill = skill,
                         isCurrentBowler = idx == currentBowlerIdx,
                         isPurpleCap = idx == purpleCapIdx,
+                        performance = bowlerPerf[idx] ?: BowlerPerformance.NEUTRAL,
                         onClick = { onPlayerClick(row.playerId, row.name) }
                     )
                     if (idx < inning.bowling.lastIndex) {
@@ -1088,6 +1091,7 @@ private fun BattingTableRow(
 ) {
     val cardTheme = com.cricketlivescore.ui.theme.LocalCardTheme.current
     val parsed = remember(row.name) { parsePlayerNameMarkers(row.name) }
+    val retiredHurt = remember(row.dismissalText) { isRetiredHurt(row.dismissalText) }
     val milestone = remember(row.runs, row.balls, row.isNotOut, row.dismissalText) {
         resolveBattingMilestone(row.runs, row.balls, row.isNotOut, row.dismissalText)
     }
@@ -1102,7 +1106,7 @@ private fun BattingTableRow(
         Column(modifier = Modifier.weight(1f).padding(end = 6.dp)) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 Text(
                     text = parsed.cleanName,
@@ -1118,6 +1122,9 @@ private fun BattingTableRow(
                 parsed.leadership?.let { role ->
                     LeadershipBadge(role = role)
                 }
+                if (retiredHurt) {
+                    RetiredHurtIcon(size = 13.dp)
+                }
                 milestone?.let { badge ->
                     BattingMilestoneIcon(badge = badge, size = 15.dp)
                 }
@@ -1127,13 +1134,18 @@ private fun BattingTableRow(
                     null -> if (row.isNotOut) NonStrikerBatterIcon(size = 16.dp)
                 }
             }
-            Text(
-                text = row.dismissalText,
-                style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
-                color = cardTheme.secondaryText,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Text(
+                    text = row.dismissalText,
+                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
+                    color = if (retiredHurt) androidx.compose.ui.graphics.Color(0xFFF87171) else cardTheme.secondaryText,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
         }
         StatCell(row.runs.toString(), widthDp = 32, bold = true)
         StatCell(row.balls.toString(), widthDp = 30)
@@ -1149,10 +1161,16 @@ private fun BowlingTableRow(
     skill: BowlerSkill,
     isCurrentBowler: Boolean,
     isPurpleCap: Boolean = false,
+    performance: BowlerPerformance = BowlerPerformance.NEUTRAL,
     onClick: () -> Unit
 ) {
     val cardTheme = com.cricketlivescore.ui.theme.LocalCardTheme.current
     val parsed = remember(row.name) { parsePlayerNameMarkers(row.name) }
+    val perfColor = when (performance) {
+        BowlerPerformance.BEST -> androidx.compose.ui.graphics.Color(0xFF22C55E)
+        BowlerPerformance.EXPENSIVE -> androidx.compose.ui.graphics.Color(0xFFDC2626)
+        BowlerPerformance.NEUTRAL -> null
+    }
 
     Row(
         modifier = Modifier
@@ -1164,15 +1182,19 @@ private fun BowlingTableRow(
         Row(
             modifier = Modifier.weight(1f).padding(end = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(5.dp)
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             Text(
                 text = parsed.cleanName,
                 style = MaterialTheme.typography.bodySmall.copy(
-                    fontWeight = if (isCurrentBowler || isPurpleCap) FontWeight.Bold else FontWeight.SemiBold,
+                    fontWeight = if (isCurrentBowler || isPurpleCap || performance == BowlerPerformance.BEST) FontWeight.Bold else FontWeight.SemiBold,
                     fontSize = 13.sp
                 ),
-                color = cardTheme.primaryText,
+                color = when (performance) {
+                    BowlerPerformance.BEST -> androidx.compose.ui.graphics.Color(0xFF22C55E)
+                    BowlerPerformance.EXPENSIVE -> cardTheme.primaryText
+                    BowlerPerformance.NEUTRAL -> cardTheme.primaryText
+                },
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f, fill = false)
@@ -1188,16 +1210,22 @@ private fun BowlingTableRow(
                 CurrentBowlerBallIcon(size = 12.dp)
             }
         }
-        StatCell(String.format(Locale.US, "%.1f", row.overs), widthDp = 34)
-        StatCell(row.maidens.toString(), widthDp = 26)
-        StatCell(row.runs.toString(), widthDp = 32)
+        StatCell(String.format(Locale.US, "%.1f", row.overs), widthDp = 34, overrideColor = perfColor)
+        StatCell(row.maidens.toString(), widthDp = 26, overrideColor = perfColor)
+        StatCell(row.runs.toString(), widthDp = 32, overrideColor = perfColor)
         StatCell(
             row.wickets.toString(),
             widthDp = 28,
-            bold = row.wickets > 0,
-            highlight = isPurpleCap || row.wickets >= 3
+            bold = row.wickets > 0 || performance != BowlerPerformance.NEUTRAL,
+            highlight = isPurpleCap || row.wickets >= 3,
+            overrideColor = perfColor
         )
-        StatCell(String.format(Locale.US, "%.1f", row.economy), widthDp = 44)
+        StatCell(
+            String.format(Locale.US, "%.1f", row.economy),
+            widthDp = 44,
+            bold = performance != BowlerPerformance.NEUTRAL,
+            overrideColor = perfColor
+        )
     }
 }
 
@@ -1207,8 +1235,10 @@ private fun StatCell(
     widthDp: Int,
     isHeader: Boolean = false,
     bold: Boolean = false,
-    highlight: Boolean = false
+    highlight: Boolean = false,
+    overrideColor: androidx.compose.ui.graphics.Color? = null
 ) {
+    val cardTheme = com.cricketlivescore.ui.theme.LocalCardTheme.current
     Text(
         text = value,
         style = if (isHeader) {
@@ -1221,10 +1251,11 @@ private fun StatCell(
             )
         },
         color = when {
-            isHeader -> TextMuted
-            highlight -> LiveEmerald
-            bold -> TextPrimary
-            else -> TextSecondary
+            isHeader -> cardTheme.secondaryText
+            overrideColor != null -> overrideColor
+            highlight -> cardTheme.accent
+            bold -> cardTheme.primaryText
+            else -> cardTheme.secondaryText
         },
         textAlign = TextAlign.End,
         maxLines = 1,

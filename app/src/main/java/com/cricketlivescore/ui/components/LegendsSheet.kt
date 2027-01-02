@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -27,6 +28,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -39,7 +41,7 @@ import com.cricketlivescore.ui.theme.SurfaceSheet
 
 /**
  * Clean scrollable "Legends / Icon Guide" bottom sheet explaining every icon, badge,
- * cap, duck, and match-break indicator used across Cricket Live.
+ * golden century letter tag, duck, bowling color, retired hurt marker, and match-break indicator.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -80,7 +82,7 @@ fun LegendsSheet(
                     color = cardTheme.primaryText
                 )
                 Text(
-                    text = "Quick reference for every badge, cap, and status icon in Cricket Live.",
+                    text = "Quick reference for every badge, century tag, duck, and status icon in Cricket Live.",
                     style = MaterialTheme.typography.bodySmall,
                     color = cardTheme.secondaryText
                 )
@@ -118,7 +120,7 @@ fun LegendsSheet(
                 )
             }
 
-            LegendSectionCard(title = "GENDER & LEADERSHIP BADGES") {
+            LegendSectionCard(title = "GENDER, LEADERSHIP & INJURY") {
                 LegendRow(
                     icon = { GenderBadge(isWomen = true) },
                     title = "Pink W",
@@ -133,14 +135,20 @@ fun LegendsSheet(
                 LegendDivider()
                 LegendRow(
                     icon = { LeadershipBadge(role = LeadershipRole.CAPTAIN) },
-                    title = "Captain (C)",
-                    description = "Team captain"
+                    title = "Hanging c (Captain)",
+                    description = "Superscript captain badge next to player name"
                 )
                 LegendDivider()
                 LegendRow(
                     icon = { LeadershipBadge(role = LeadershipRole.VICE_CAPTAIN) },
-                    title = "Vice-Captain (VC)",
-                    description = "Team vice-captain"
+                    title = "Hanging vc (Vice-Captain)",
+                    description = "Superscript vice-captain badge next to player name"
+                )
+                LegendDivider()
+                LegendRow(
+                    icon = { RetiredHurtIcon(size = 18.dp) },
+                    title = "Medical Kit (+)",
+                    description = "Retired hurt batter"
                 )
             }
 
@@ -188,29 +196,29 @@ fun LegendsSheet(
                 )
             }
 
-            LegendSectionCard(title = "MILESTONE CAPS, DUCKS & PURPLE CAP") {
+            LegendSectionCard(title = "CENTURY BADGES, DUCKS & BOWLING COLORS") {
                 LegendRow(
-                    icon = { BattingMilestoneIcon(BattingMilestoneBadge.CAP_100, size = 20.dp) },
-                    title = "Silver Cap (100+)",
-                    description = "Century scored in this innings"
+                    icon = { BattingMilestoneIcon(BattingMilestoneBadge.CENTURY_1) },
+                    title = "C (100–199)",
+                    description = "Golden badge for a century"
                 )
                 LegendDivider()
                 LegendRow(
-                    icon = { BattingMilestoneIcon(BattingMilestoneBadge.CAP_200, size = 20.dp) },
-                    title = "Gold Cap (200+)",
-                    description = "Double century scored"
+                    icon = { BattingMilestoneIcon(BattingMilestoneBadge.CENTURY_2) },
+                    title = "CC (200–299)",
+                    description = "Golden badge for a double century"
                 )
                 LegendDivider()
                 LegendRow(
-                    icon = { BattingMilestoneIcon(BattingMilestoneBadge.CAP_300, size = 20.dp) },
-                    title = "Platinum / Diamond Cap (300+)",
-                    description = "Triple century scored"
+                    icon = { BattingMilestoneIcon(BattingMilestoneBadge.CENTURY_3) },
+                    title = "CCC (300–399)",
+                    description = "Golden badge for a triple century"
                 )
                 LegendDivider()
                 LegendRow(
-                    icon = { BattingMilestoneIcon(BattingMilestoneBadge.CAP_400, size = 20.dp) },
-                    title = "Ruby-Gold Crown Cap (400+)",
-                    description = "Historic quadruple century"
+                    icon = { BattingMilestoneIcon(BattingMilestoneBadge.CENTURY_4) },
+                    title = "CCCC (400+)",
+                    description = "Golden badge for a quadruple century"
                 )
                 LegendDivider()
                 LegendRow(
@@ -229,6 +237,18 @@ fun LegendsSheet(
                     icon = { PurpleCapIcon(size = 20.dp) },
                     title = "Purple Cap (Top Bowler)",
                     description = "Leading wicket-taker (tie-broken by economy)"
+                )
+                LegendDivider()
+                LegendRow(
+                    icon = { Box(modifier = Modifier.size(14.dp).clip(CircleShape).background(Color(0xFF22C55E))) },
+                    title = "Green Bowling Figures",
+                    description = "Best / most effective bowler in the innings"
+                )
+                LegendDivider()
+                LegendRow(
+                    icon = { Box(modifier = Modifier.size(14.dp).clip(CircleShape).background(Color(0xFFDC2626))) },
+                    title = "Dark Red Bowling Figures",
+                    description = "Expensive bowler with high economy & low/no wickets"
                 )
             }
 
@@ -294,7 +314,7 @@ private fun LegendRow(
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(
-            modifier = Modifier.width(if (wideIcon) 82.dp else 44.dp),
+            modifier = Modifier.width(if (wideIcon) 82.dp else 52.dp),
             contentAlignment = Alignment.CenterStart
         ) {
             icon()
