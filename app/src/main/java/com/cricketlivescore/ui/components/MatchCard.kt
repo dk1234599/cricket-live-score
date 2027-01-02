@@ -6,7 +6,9 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -34,6 +36,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -96,7 +100,7 @@ private val LiveSecondaryText = Color(0xFFCBD5E1)
  * - Crisp circular Country Flags for international teams (Coil/crest emblems for leagues/domestic)
  * - Share button & optional Pin Live Score overlay button on LIVE matches
  */
-@OptIn(ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
 @Composable
 fun MatchCard(
     match: CricketMatch,
@@ -105,9 +109,12 @@ fun MatchCard(
     isCarousel: Boolean = false,
     onPinLiveScore: ((CricketMatch) -> Unit)? = null,
     activeMoment: com.cricketlivescore.data.model.MatchMomentEvent? = null,
-    onDismissMoment: () -> Unit = {}
+    onDismissMoment: () -> Unit = {},
+    staticInfo: com.cricketlivescore.data.model.MatchStaticInfo? = null,
+    marqueeResetToken: Int = 0
 ) {
     val context = LocalContext.current
+    val cardTheme = com.cricketlivescore.ui.theme.LocalCardTheme.current
     val isLive = match.lifecycle == MatchLifecycle.LIVE
     val isFeaturedLive = isCarousel && isLive
     val shape = RoundedCornerShape(if (isFeaturedLive) 20.dp else 18.dp)
@@ -115,38 +122,41 @@ fun MatchCard(
     val isLeague = match.category == MatchCategory.LEAGUE
 
     val cardBackgroundBrush = when {
+        isFeaturedLive -> androidx.compose.ui.graphics.Brush.linearGradient(
+            colors = listOf(cardTheme.background, cardTheme.surfaceHigh)
+        )
         isLive -> androidx.compose.ui.graphics.Brush.linearGradient(
-            colors = listOf(LiveCardBg, LiveCardBg)
+            colors = listOf(cardTheme.background, cardTheme.background)
         )
         isCarousel -> androidx.compose.ui.graphics.Brush.linearGradient(
-            colors = listOf(Color(0xFF1E2229), Color(0xFF20242C))
+            colors = listOf(cardTheme.background, cardTheme.surfaceHigh)
         )
         isInternational -> androidx.compose.ui.graphics.Brush.linearGradient(
-            colors = listOf(Color(0xFF131E29), SurfaceElevated, SurfaceElevated)
+            colors = listOf(cardTheme.surfaceHigh, cardTheme.background, cardTheme.background)
         )
         else -> androidx.compose.ui.graphics.Brush.linearGradient(
-            colors = listOf(SurfaceElevated, SurfaceElevated)
+            colors = listOf(cardTheme.background, cardTheme.background)
         )
     }
 
     val cardBorderBrush = when {
         isFeaturedLive -> androidx.compose.ui.graphics.Brush.linearGradient(
-            colors = listOf(Color(0xFF10B981), Color(0xFF10B981))
+            colors = listOf(cardTheme.accent, cardTheme.accent)
         )
         isLive -> androidx.compose.ui.graphics.Brush.linearGradient(
-            colors = listOf(LiveCardBorder, LiveCardBorder)
+            colors = listOf(cardTheme.accent.copy(alpha = 0.65f), cardTheme.subtleBorder)
         )
         isCarousel -> androidx.compose.ui.graphics.Brush.linearGradient(
-            colors = listOf(Color(0xFF2F3542), Color(0xFF2F3542))
+            colors = listOf(cardTheme.subtleBorder, cardTheme.subtleBorder)
         )
         isInternational -> androidx.compose.ui.graphics.Brush.linearGradient(
-            colors = listOf(Color(0xFF38BDF8).copy(alpha = 0.48f), Color(0xFFF2BE6B).copy(alpha = 0.34f), BorderSubtle)
+            colors = listOf(cardTheme.accent.copy(alpha = 0.55f), Color(0xFFF2BE6B).copy(alpha = 0.30f), cardTheme.subtleBorder)
         )
         isLeague -> androidx.compose.ui.graphics.Brush.linearGradient(
-            colors = listOf(FormatTestAmber.copy(alpha = 0.28f), BorderSubtle)
+            colors = listOf(cardTheme.accent.copy(alpha = 0.35f), cardTheme.subtleBorder)
         )
         else -> androidx.compose.ui.graphics.Brush.linearGradient(
-            colors = listOf(BorderSubtle, BorderSubtle)
+            colors = listOf(cardTheme.subtleBorder, cardTheme.subtleBorder)
         )
     }
 
@@ -167,7 +177,7 @@ fun MatchCard(
                         .height(54.dp)
                         .background(
                             androidx.compose.ui.graphics.Brush.radialGradient(
-                                colors = listOf(Color(0xFF38BDF8).copy(alpha = 0.14f), Color.Transparent),
+                                colors = listOf(cardTheme.accent.copy(alpha = 0.14f), Color.Transparent),
                                 center = androidx.compose.ui.geometry.Offset(120f, 0f),
                                 radius = 420f
                             )
@@ -201,7 +211,7 @@ fun MatchCard(
                     style = MaterialTheme.typography.bodySmall.copy(
                         fontWeight = FontWeight.Medium
                     ),
-                    color = if (isLive) LiveSecondaryText else TextSecondary,
+                    color = cardTheme.secondaryText,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f)
@@ -268,7 +278,7 @@ fun MatchCard(
                 Text(
                     text = match.displayTitle,
                     style = MaterialTheme.typography.titleMedium,
-                    color = if (isLive) Color.White else TextPrimary,
+                    color = cardTheme.primaryText,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -277,9 +287,9 @@ fun MatchCard(
             Spacer(modifier = Modifier.height(12.dp))
 
             val statusColor = when (match.lifecycle) {
-                MatchLifecycle.LIVE -> LiveEmerald
+                MatchLifecycle.LIVE -> cardTheme.accent
                 MatchLifecycle.RESULT -> ResultTeal
-                MatchLifecycle.UPCOMING -> TextSecondary
+                MatchLifecycle.UPCOMING -> cardTheme.secondaryText
             }
 
             val conditions = match.conditions
@@ -321,18 +331,67 @@ fun MatchCard(
                     overflow = TextOverflow.Ellipsis
                 )
             }
+
+            // Looping circular marquee ticker on Featured Live card beneath score (to the right of toss line)
+            if (isFeaturedLive) {
+                val marqueeText = remember(match.id, match.seriesName, match.venue, match.status, staticInfo) {
+                    com.cricketlivescore.data.model.buildMarqueeTickerText(match, staticInfo)
+                }
+                val tossShort = staticInfo?.tossSummary?.takeIf { it.isNotBlank() }?.let { "TOSS" } ?: match.displayFormatLabel
+                val inningSig = "${match.innings.size}_${match.innings.lastOrNull()?.inning.orEmpty()}"
+                Spacer(modifier = Modifier.height(8.dp))
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(cardTheme.accentContainer.copy(alpha = 0.72f))
+                        .border(0.6.dp, cardTheme.accent.copy(alpha = 0.35f), RoundedCornerShape(8.dp))
+                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = tossShort,
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontSize = 9.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            letterSpacing = 0.5.sp
+                        ),
+                        color = cardTheme.accent,
+                        maxLines = 1
+                    )
+                    key(match.id, inningSig, marqueeResetToken) {
+                        Text(
+                            text = "$marqueeText   •   ",
+                            style = MaterialTheme.typography.bodySmall.copy(
+                                fontSize = 10.5.sp,
+                                fontWeight = FontWeight.Medium
+                            ),
+                            color = cardTheme.secondaryText,
+                            maxLines = 1,
+                            modifier = Modifier
+                                .weight(1f)
+                                .basicMarquee(
+                                    iterations = Int.MAX_VALUE,
+                                    initialDelayMillis = 350,
+                                    velocity = 34.dp
+                                )
+                        )
+                    }
+                }
+            }
             }
         }
 
         HorizontalDivider(
-            color = if (isLive) LiveCardBorder.copy(alpha = 0.85f) else BorderSubtle.copy(alpha = 0.75f),
+            color = if (isLive) cardTheme.accent.copy(alpha = 0.25f) else cardTheme.subtleBorder.copy(alpha = 0.75f),
             thickness = 0.75.dp
         )
 
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(if (isLive) LiveCardFooterBg else SurfaceElevatedHigh.copy(alpha = 0.35f))
+                .background(cardTheme.footerBg)
                 .padding(horizontal = 14.dp, vertical = 9.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
@@ -352,7 +411,7 @@ fun MatchCard(
                         fontSize = 10.sp,
                         fontFeatureSettings = "tnum"
                     ),
-                    color = if (isLive) LiveSecondaryText else TextMuted,
+                    color = cardTheme.secondaryText,
                     maxLines = 1
                 )
 
@@ -360,7 +419,7 @@ fun MatchCard(
                     Row(
                         modifier = Modifier
                             .clip(RoundedCornerShape(6.dp))
-                            .background(LiveEmeraldContainer)
+                            .background(cardTheme.accentContainer)
                             .clickable { onPinLiveScore(match) }
                             .padding(horizontal = 7.dp, vertical = 3.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -369,7 +428,7 @@ fun MatchCard(
                         Icon(
                             imageVector = Icons.Rounded.PushPin,
                             contentDescription = "Pin live score",
-                            tint = LiveEmerald,
+                            tint = cardTheme.accent,
                             modifier = Modifier.size(11.dp)
                         )
                         Text(
@@ -378,7 +437,7 @@ fun MatchCard(
                                 fontSize = 9.5.sp,
                                 fontWeight = FontWeight.Bold
                             ),
-                            color = LiveEmerald
+                            color = cardTheme.accent
                         )
                     }
                 }
@@ -404,7 +463,7 @@ fun MatchCard(
                     Icon(
                         imageVector = Icons.Rounded.Share,
                         contentDescription = "Share match",
-                        tint = if (isLive) LiveSecondaryText else TextSecondary,
+                        tint = cardTheme.secondaryText,
                         modifier = Modifier.size(15.dp)
                     )
                 }
@@ -469,6 +528,7 @@ private fun CardActionLink(
     onClick: () -> Unit,
     isLive: Boolean = false
 ) {
+    val cardTheme = com.cricketlivescore.ui.theme.LocalCardTheme.current
     Text(
         text = label,
         style = MaterialTheme.typography.labelSmall.copy(
@@ -476,7 +536,7 @@ private fun CardActionLink(
             fontWeight = FontWeight.Bold,
             letterSpacing = 0.6.sp
         ),
-        color = if (isLive) LiveSecondaryText else TextSecondary,
+        color = if (isLive) cardTheme.accent else cardTheme.secondaryText,
         modifier = Modifier
             .clip(RoundedCornerShape(6.dp))
             .clickable(onClick = onClick)
@@ -492,10 +552,11 @@ private fun TeamTabularRow(
     isLive: Boolean,
     logoUrl: String? = null
 ) {
+    val cardTheme = com.cricketlivescore.ui.theme.LocalCardTheme.current
     val latestInning = innings.lastOrNull()
     val previousInning = if (innings.size > 1) innings[innings.lastIndex - 1] else null
-    val primaryColor = if (isLive) Color.White else TextPrimary
-    val secondaryColor = if (isLive) LiveSecondaryText else TextSecondary
+    val primaryColor = cardTheme.primaryText
+    val secondaryColor = cardTheme.secondaryText
 
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -529,7 +590,7 @@ private fun TeamTabularRow(
                     Text(
                         text = "${previousInning.runs} &",
                         style = ScoreCardOversStyle.copy(fontSize = 14.sp),
-                        color = if (isLive) LiveSecondaryText else TextWicketMuted,
+                        color = secondaryColor,
                         maxLines = 1
                     )
                 }
@@ -547,7 +608,7 @@ private fun TeamTabularRow(
                         }
                         withStyle(
                             SpanStyle(
-                                color = if (isLive) LiveSecondaryText else TextWicketMuted,
+                                color = secondaryColor,
                                 fontWeight = FontWeight.SemiBold,
                                 fontSize = 18.sp
                             )
@@ -562,7 +623,7 @@ private fun TeamTabularRow(
                     Text(
                         text = "(${latestInning.formattedOvers})",
                         style = ScoreCardOversStyle,
-                        color = if (isLive) LiveSecondaryText else TextMuted,
+                        color = secondaryColor,
                         maxLines = 1
                     )
                 }
@@ -571,7 +632,7 @@ private fun TeamTabularRow(
             Text(
                 text = "Yet to bat",
                 style = ScoreMetaStyle,
-                color = if (isLive) LiveSecondaryText else TextMuted
+                color = secondaryColor
             )
         }
     }
@@ -582,6 +643,7 @@ private fun FallbackInningRow(
     inning: InningScore,
     isLive: Boolean = false
 ) {
+    val cardTheme = com.cricketlivescore.ui.theme.LocalCardTheme.current
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
@@ -590,7 +652,7 @@ private fun FallbackInningRow(
         Text(
             text = inning.cleanInningTitle,
             style = MaterialTheme.typography.titleSmall,
-            color = if (isLive) Color.White else TextPrimary,
+            color = cardTheme.primaryText,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier
@@ -604,14 +666,14 @@ private fun FallbackInningRow(
             Text(
                 text = inning.formattedHyphenScore,
                 style = ScoreHeroStyle,
-                color = if (isLive) Color.White else TextPrimary,
+                color = cardTheme.primaryText,
                 maxLines = 1
             )
             if (inning.overs > 0.0) {
                 Text(
                     text = "(${inning.formattedOvers})",
                     style = ScoreCardOversStyle,
-                    color = if (isLive) LiveSecondaryText else TextMuted,
+                    color = cardTheme.secondaryText,
                     maxLines = 1
                 )
             }

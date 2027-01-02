@@ -435,3 +435,223 @@ fun CurrentBowlerBallIcon(
         }
     }
 }
+
+private val KNOWN_WICKETKEEPERS = setOf(
+    "rishabh pant", "kl rahul", "sanju samson", "ishan kishan", "dhruv jurel",
+    "ms dhoni", "dinesh karthik", "jos buttler", "jonny bairstow", "phil salt",
+    "jamie smith", "alex carey", "josh inglis", "quinton de kock", "heinrich klaasen",
+    "ryan rickelton", "mohammad rizwan", "sarfaraz ahmed", "kusal mendis", "liton das",
+    "mushfiqur rahim", "nicholas pooran", "shai hope", "tom latham", "devon conway",
+    "tom blundell", "glenn phillips", "rahmanullah gurbaz", "alyssa healy", "beth mooney",
+    "richa ghosh", "yastika bhatia", "amy jones"
+)
+
+/**
+ * Resolves a squad player's skill badge (`BATTER`, `BOWLER`, `ALL_ROUNDER`, `WICKETKEEPER`)
+ * for the "Yet to Bat" scorecard section.
+ */
+fun resolveSquadPlayerSkill(
+    playerName: String,
+    apiRole: String? = null,
+    didBowl: Boolean = false
+): com.cricketlivescore.data.model.SquadPlayerSkill {
+    val cleanRole = apiRole?.trim()?.lowercase(Locale.US).orEmpty()
+    if (cleanRole.isNotEmpty()) {
+        if (cleanRole.contains("wk") || cleanRole.contains("wicketkeeper") || cleanRole.contains("keeper")) {
+            return com.cricketlivescore.data.model.SquadPlayerSkill.WICKETKEEPER
+        }
+        if (cleanRole.contains("allrounder") || cleanRole.contains("all-rounder") || cleanRole.contains("all rounder")) {
+            return com.cricketlivescore.data.model.SquadPlayerSkill.ALL_ROUNDER
+        }
+        if (cleanRole.contains("bowler") || cleanRole.contains("fast") || cleanRole.contains("spin")) {
+            return com.cricketlivescore.data.model.SquadPlayerSkill.BOWLER
+        }
+        if (cleanRole.contains("batter") || cleanRole.contains("batsman")) {
+            return com.cricketlivescore.data.model.SquadPlayerSkill.BATTER
+        }
+    }
+
+    val cleanName = playerName.trim().lowercase(Locale.US)
+    if (KNOWN_WICKETKEEPERS.any { namesLikelyMatch(cleanName, it) }) {
+        return com.cricketlivescore.data.model.SquadPlayerSkill.WICKETKEEPER
+    }
+    if (KNOWN_ALL_ROUNDERS.any { namesLikelyMatch(cleanName, it) }) {
+        return com.cricketlivescore.data.model.SquadPlayerSkill.ALL_ROUNDER
+    }
+    if (KNOWN_SPINNERS.any { namesLikelyMatch(cleanName, it) } ||
+        KNOWN_PACERS.any { namesLikelyMatch(cleanName, it) }
+    ) {
+        return com.cricketlivescore.data.model.SquadPlayerSkill.BOWLER
+    }
+    if (didBowl) return com.cricketlivescore.data.model.SquadPlayerSkill.BOWLER
+    return com.cricketlivescore.data.model.SquadPlayerSkill.BATTER
+}
+
+/**
+ * Builds the "Yet to Bat" list directly below Extras in a scorecard inning by combining:
+ * 1. Explicit `didNotBat` / `yetToBat` rows returned by the API
+ * 2. Players marked "did not bat" / "yet to bat" inside `inning.batting`
+ * 3. Teammates inferred from bowling in the opposing inning (if the same team already bowled)
+ * De-duplicates against players who already batted and enriches AVG/SR from cached profiles.
+ */
+fun computeYetToBatPlayers(
+    inning: com.cricketlivescore.data.model.InningCard,
+    allInnings: List<com.cricketlivescore.data.model.InningCard>,
+    knownProfiles: Map<String, com.cricketlivescore.data.model.PlayerProfile> = emptyMap(),
+    formatLabel: String = ""
+): List<com.cricketlivescore.data.model.YetToBatPlayer> {
+    val alreadyBattedNames = inning.batting
+        .filter { row ->
+            val d = row.dismissalText.lowercase(Locale.US)
+            !d.contains("did not bat") && !d.contains("yet to bat")
+        }
+        .map { it.name.trim().lowercase(Locale.US) }
+        .toSet()
+
+    val candidates = LinkedHashMap<String, Triple<String, String, Boolean>>() // lowerName -> (id, displayName, didBowl)
+
+    // 1. API yetToBat / didNotBat
+    inning.yetToBat.forEach { p ->
+        val k = p.name.trim().lowercase(Locale.US)
+        if (k.isNotEmpty() && k !in alreadyBattedNames) {
+            candidates.putIfAbsent(k, Triple(p.playerId, p.name.trim(), false))
+        }
+    }
+
+    // 2. Rows in batting table explicitly marked "did not bat" / "yet to bat"
+    inning.batting.forEach { row ->
+        val d = row.dismissalText.lowercase(Locale.US)
+        if (d.contains("did not bat") || d.contains("yet to bat")) {
+            val k = row.name.trim().lowercase(Locale.US)
+            if (k.isNotEmpty()) candidates.putIfAbsent(k, Triple(row.playerId, row.name.trim(), false))
+        }
+    }
+
+    // 3. Teammates who bowled in an opposing inning (different inning name)
+    val thisInningKey = inning.inning.trim().lowercase(Locale.US)
+    allInnings.forEach { other ->
+        if (other.inning.trim().lowercase(Locale.US) != thisInningKey && other.bowling.isNotEmpty()) {
+            // Check that opposing inning's batting side isn't the same team
+            val otherBatNames = other.batting.map { it.name.trim().lowercase(Locale.US) }.toSet()
+            val overlapWithCurrentBat = alreadyBattedNames.count { it in otherBatNames }
+            if (overlapWithCurrentBat <= 1) {
+                other.bowling.forEach { bw ->
+                    val k = bw.name.trim().lowercase(Locale.US)
+                    if (k.isNotEmpty() && k !in alreadyBattedNames) {
+                        candidates[k] = Triple(bw.playerId, bw.name.trim(), true)
+                    }
+                }
+            }
+        }
+    }
+
+    val fmtNorm = formatLabel.lowercase(Locale.US)
+    return candidates.values.map { (id, name, didBowl) ->
+        val profile = knownProfiles[id]
+            ?: knownProfiles.values.firstOrNull { namesLikelyMatch(it.name, name.lowercase(Locale.US)) }
+        val statRow = profile?.formatStats?.firstOrNull { fs ->
+            val fl = fs.formatLabel.lowercase(Locale.US)
+            fmtNorm.isNotEmpty() && (fmtNorm.contains(fl) || fl.contains(fmtNorm.replace("i", "")))
+        } ?: profile?.formatStats?.firstOrNull()
+
+        val apiSkill = inning.yetToBat.firstOrNull { it.name.equals(name, ignoreCase = true) }?.skill
+        val resolvedSkill = if (apiSkill != null && apiSkill != com.cricketlivescore.data.model.SquadPlayerSkill.BATTER) {
+            apiSkill
+        } else {
+            resolveSquadPlayerSkill(name, apiRole = profile?.role, didBowl = didBowl)
+        }
+
+        com.cricketlivescore.data.model.YetToBatPlayer(
+            playerId = id,
+            name = name,
+            skill = resolvedSkill,
+            average = statRow?.average?.takeIf { it.isNotBlank() && it != "-" } ?: "—",
+            strikeRate = statRow?.strikeRate?.takeIf { it.isNotBlank() && it != "-" } ?: "—"
+        )
+    }
+}
+
+/**
+ * Small crisp skill icon for the "Yet to Bat" scorecard section:
+ * - Batter: Bat
+ * - Bowler: Ball
+ * - All-Rounder: Bat + Ball
+ * - Wicketkeeper: Gloves
+ */
+@Composable
+fun SquadSkillIcon(
+    skill: com.cricketlivescore.data.model.SquadPlayerSkill,
+    modifier: Modifier = Modifier,
+    size: Dp = 15.dp
+) {
+    when (skill) {
+        com.cricketlivescore.data.model.SquadPlayerSkill.BATTER -> NonStrikerBatterIcon(
+            modifier = modifier,
+            size = size,
+            tint = Color(0xFF38BDF8)
+        )
+        com.cricketlivescore.data.model.SquadPlayerSkill.BOWLER -> CurrentBowlerBallIcon(
+            modifier = modifier,
+            size = size
+        )
+        com.cricketlivescore.data.model.SquadPlayerSkill.ALL_ROUNDER -> AllRounderSkillIcon(
+            modifier = modifier,
+            size = size
+        )
+        com.cricketlivescore.data.model.SquadPlayerSkill.WICKETKEEPER -> KeeperGlovesSkillIcon(
+            modifier = modifier,
+            size = size
+        )
+    }
+}
+
+/**
+ * Crisp wicketkeeper gloves icon for the "Yet to Bat" section.
+ */
+@Composable
+private fun KeeperGlovesSkillIcon(modifier: Modifier = Modifier, size: Dp = 15.dp) {
+    Canvas(modifier = modifier.size(size)) {
+        val w = this.size.width
+        val h = this.size.height
+        val gloveColor = Color(0xFF2EE59D)
+        val cuffColor = Color(0xFF065F46)
+
+        // Left keeper mitt
+        drawRoundRect(
+            color = gloveColor,
+            topLeft = Offset(w * 0.08f, h * 0.16f),
+            size = Size(w * 0.36f, h * 0.56f),
+            cornerRadius = CornerRadius(w * 0.16f, w * 0.16f)
+        )
+        drawRoundRect(
+            color = cuffColor,
+            topLeft = Offset(w * 0.12f, h * 0.68f),
+            size = Size(w * 0.28f, h * 0.20f),
+            cornerRadius = CornerRadius(w * 0.06f, w * 0.06f)
+        )
+
+        // Right keeper mitt
+        drawRoundRect(
+            color = gloveColor,
+            topLeft = Offset(w * 0.56f, h * 0.16f),
+            size = Size(w * 0.36f, h * 0.56f),
+            cornerRadius = CornerRadius(w * 0.16f, w * 0.16f)
+        )
+        drawRoundRect(
+            color = cuffColor,
+            topLeft = Offset(w * 0.60f, h * 0.68f),
+            size = Size(w * 0.28f, h * 0.20f),
+            cornerRadius = CornerRadius(w * 0.06f, w * 0.06f)
+        )
+
+        // Subtle webbing dots between palms
+        drawLine(
+            color = Color(0xFFECFEFF),
+            start = Offset(w * 0.44f, h * 0.40f),
+            end = Offset(w * 0.56f, h * 0.40f),
+            strokeWidth = (w * 0.08f).coerceAtLeast(1.0f),
+            cap = StrokeCap.Round
+        )
+    }
+}
+

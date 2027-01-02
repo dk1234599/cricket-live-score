@@ -264,7 +264,9 @@ fun MatchesScreen(
                                 onOpenDetail = { tab -> onOpenMatch(match, tab) },
                                 onPinLiveScore = onPinLiveScore,
                                 activeMoment = uiState.activeMatchMoments[match.id],
-                                onDismissMoment = { onDismissMatchMoment(match.id) }
+                                onDismissMoment = { onDismissMatchMoment(match.id) },
+                                staticInfo = uiState.staticInfoByMatchId[match.id],
+                                marqueeResetToken = uiState.marqueeResetToken
                             )
                         }
 

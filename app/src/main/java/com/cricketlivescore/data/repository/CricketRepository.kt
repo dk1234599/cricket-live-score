@@ -46,6 +46,10 @@ interface CricketRepository {
     suspend fun getPlayerInfo(
         playerId: String
     ): ApiResult<PlayerProfile> = ApiResult.Error(ApiError.ApiFailure("Player profile unavailable"))
+
+    fun getAllStaticMatchInfo(): Map<String, com.cricketlivescore.data.model.MatchStaticInfo> = emptyMap()
+
+    fun saveStaticMatchInfo(info: com.cricketlivescore.data.model.MatchStaticInfo) = Unit
 }
 
 /**
@@ -316,6 +320,13 @@ class NetworkCricketRepository(
             playerInfoCache[key] = CachedEntry(value = fresh.value, storedAtMillis = clockMillis())
         }
         return fresh
+    }
+
+    override fun getAllStaticMatchInfo(): Map<String, com.cricketlivescore.data.model.MatchStaticInfo> =
+        localCache.loadAllStaticMatchInfo()
+
+    override fun saveStaticMatchInfo(info: com.cricketlivescore.data.model.MatchStaticInfo) {
+        localCache.saveStaticMatchInfo(info)
     }
 
     companion object {

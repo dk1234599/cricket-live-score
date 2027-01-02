@@ -33,6 +33,9 @@ interface LocalCricketCache {
     fun loadScorecard(matchId: String): PersistedEntry<MatchScorecard>?
     fun saveCommentary(matchId: String, commentary: MatchCommentary, storedAtMillis: Long)
     fun loadCommentary(matchId: String): PersistedEntry<MatchCommentary>?
+    fun saveStaticMatchInfo(info: com.cricketlivescore.data.model.MatchStaticInfo) = Unit
+    fun loadStaticMatchInfo(matchId: String): com.cricketlivescore.data.model.MatchStaticInfo? = null
+    fun loadAllStaticMatchInfo(): Map<String, com.cricketlivescore.data.model.MatchStaticInfo> = emptyMap()
 }
 
 object NoOpLocalCricketCache : LocalCricketCache {
@@ -119,6 +122,9 @@ class SharedPrefsLocalCricketCache(
                 putOpt("winner", scorecard.matchWinner)
                 putOpt("potm", scorecard.playerOfTheMatch)
                 put("umpires", JSONArray(scorecard.umpires))
+                putOpt("referee", scorecard.matchReferee)
+                putOpt("weather", scorecard.weather)
+                putOpt("seriesName", scorecard.seriesName)
                 scorecard.quota?.let { q ->
                     put("hitsToday", q.hitsToday)
                     put("hitsLimit", q.hitsLimit)
@@ -128,6 +134,7 @@ class SharedPrefsLocalCricketCache(
                 put("innings", innArr)
             }
             prefs.edit().putString("sc_$matchId", obj.toString()).apply()
+            saveStaticMatchInfo(scorecard.toStaticInfo())
         }
     }
 
@@ -160,11 +167,70 @@ class SharedPrefsLocalCricketCache(
                     umpires = umpires,
                     innings = innings,
                     quota = quota,
-                    fromCache = true
+                    fromCache = true,
+                    matchReferee = obj.optString("referee").takeIf { it.isNotBlank() && it != "null" },
+                    weather = obj.optString("weather").takeIf { it.isNotBlank() && it != "null" },
+                    seriesName = obj.optString("seriesName").takeIf { it.isNotBlank() && it != "null" }
                 ),
                 storedAtMillis = ts
             )
         }.getOrNull()
+    }
+
+    override fun saveStaticMatchInfo(info: com.cricketlivescore.data.model.MatchStaticInfo) {
+        runCatching {
+            val obj = JSONObject().apply {
+                put("matchId", info.matchId)
+                putOpt("seriesName", info.seriesName)
+                putOpt("venue", info.venue)
+                putOpt("weather", info.weather)
+                put("umpires", JSONArray(info.umpires))
+                putOpt("matchReferee", info.matchReferee)
+                putOpt("tossSummary", info.tossSummary)
+            }
+            prefs.edit().putString("static_${info.matchId}", obj.toString()).apply()
+        }
+    }
+
+    override fun loadStaticMatchInfo(matchId: String): com.cricketlivescore.data.model.MatchStaticInfo? {
+        return runCatching {
+            val raw = prefs.getString("static_$matchId", null) ?: return null
+            JSONObject(raw).toMatchStaticInfo(matchId)
+        }.getOrNull()
+    }
+
+    override fun loadAllStaticMatchInfo(): Map<String, com.cricketlivescore.data.model.MatchStaticInfo> {
+        return runCatching {
+            buildMap {
+                prefs.all.forEach { (key, value) ->
+                    if (key.startsWith("static_") && value is String) {
+                        val id = key.removePrefix("static_")
+                        runCatching { JSONObject(value).toMatchStaticInfo(id) }.getOrNull()?.let {
+                            put(it.matchId, it)
+                        }
+                    }
+                }
+            }
+        }.getOrDefault(emptyMap())
+    }
+
+    private fun JSONObject.toMatchStaticInfo(fallbackId: String): com.cricketlivescore.data.model.MatchStaticInfo {
+        val umpires = buildList {
+            val uArr = optJSONArray("umpires") ?: JSONArray()
+            for (i in 0 until uArr.length()) {
+                val u = uArr.optString(i)
+                if (u.isNotBlank()) add(u)
+            }
+        }
+        return com.cricketlivescore.data.model.MatchStaticInfo(
+            matchId = optString("matchId", fallbackId),
+            seriesName = optString("seriesName").takeIf { it.isNotBlank() && it != "null" },
+            venue = optString("venue").takeIf { it.isNotBlank() && it != "null" },
+            weather = optString("weather").takeIf { it.isNotBlank() && it != "null" },
+            umpires = umpires,
+            matchReferee = optString("matchReferee").takeIf { it.isNotBlank() && it != "null" },
+            tossSummary = optString("tossSummary").takeIf { it.isNotBlank() && it != "null" }
+        )
     }
 
     override fun saveCommentary(matchId: String, commentary: MatchCommentary, storedAtMillis: Long) {
@@ -349,6 +415,17 @@ class SharedPrefsLocalCricketCache(
             })
         }
         put("bowling", bowlArr)
+        val ytbArr = JSONArray()
+        yetToBat.forEach { p ->
+            ytbArr.put(JSONObject().apply {
+                put("id", p.playerId)
+                put("name", p.name)
+                put("skill", p.skill.name)
+                put("avg", p.average)
+                put("sr", p.strikeRate)
+            })
+        }
+        put("yetToBat", ytbArr)
     }
 
     private fun JSONObject.toInningCard(): InningCard {
@@ -376,6 +453,24 @@ class SharedPrefsLocalCricketCache(
                 )
             }
         }
+        val ytbList = buildList {
+            val arr = optJSONArray("yetToBat") ?: JSONArray()
+            for (i in 0 until arr.length()) {
+                val p = arr.optJSONObject(i) ?: continue
+                val skill = runCatching {
+                    com.cricketlivescore.data.model.SquadPlayerSkill.valueOf(p.optString("skill"))
+                }.getOrDefault(com.cricketlivescore.data.model.SquadPlayerSkill.BATTER)
+                add(
+                    com.cricketlivescore.data.model.YetToBatPlayer(
+                        playerId = p.optString("id"),
+                        name = p.optString("name"),
+                        skill = skill,
+                        average = p.optString("avg", "—"),
+                        strikeRate = p.optString("sr", "—")
+                    )
+                )
+            }
+        }
         val ex = optJSONObject("extras")?.let { e ->
             InningExtras(e.optInt("total"), e.optInt("b"), e.optInt("lb"), e.optInt("w"), e.optInt("nb"), e.optInt("p"))
         }
@@ -387,7 +482,8 @@ class SharedPrefsLocalCricketCache(
             totalRuns = if (has("totalRuns")) optInt("totalRuns") else null,
             totalWickets = if (has("totalWickets")) optInt("totalWickets") else null,
             totalOvers = if (has("totalOvers")) optDouble("totalOvers") else null,
-            runRate = if (has("runRate")) optDouble("runRate") else null
+            runRate = if (has("runRate")) optDouble("runRate") else null,
+            yetToBat = ytbList
         )
     }
 

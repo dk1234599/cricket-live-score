@@ -58,7 +58,8 @@ class MainActivity : ComponentActivity() {
                         reactionsRepository = reactionsRepository,
                         onMatchesSynced = { matches ->
                             CricketAppWidgetProvider.saveSnapshot(appContext, matches)
-                        }
+                        },
+                        themePreferences = com.cricketlivescore.ui.theme.SharedPrefsCardThemePreferences(appContext)
                     )
                 )
                 val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -66,6 +67,7 @@ class MainActivity : ComponentActivity() {
                 LiveScoresScreen(
                     uiState = uiState,
                     onIntroComplete = viewModel::markIntroPlayed,
+                    onSelectCardTheme = viewModel::selectCardTheme,
                     onSelectMainTab = viewModel::selectMainTab,
                     onSelectMatchesTab = viewModel::selectMatchesTab,
                     onSelectCategoryFilter = viewModel::selectCategoryFilter,

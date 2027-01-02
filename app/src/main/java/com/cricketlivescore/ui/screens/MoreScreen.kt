@@ -69,6 +69,7 @@ import com.cricketlivescore.utils.MatchShareFormatter
 fun MoreScreen(
     uiState: CricketUiState,
     onSelectServer: (DataSourceServer) -> Unit,
+    onSelectCardTheme: (com.cricketlivescore.ui.theme.OledCardTheme) -> Unit = {},
     onSearchPlayers: (String) -> Unit,
     onPlayerClick: (playerId: String, playerName: String) -> Unit,
     onRefresh: () -> Unit,
@@ -85,6 +86,107 @@ fun MoreScreen(
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
+        // OLED Dark-Mode Card Theme Selector
+        Text(
+            text = "OLED CARD THEME",
+            style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.9.sp),
+            color = TextMuted,
+            modifier = Modifier.padding(horizontal = 4.dp)
+        )
+
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(18.dp))
+                .background(SurfaceElevated)
+                .border(1.dp, BorderSubtle, RoundedCornerShape(18.dp))
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.DarkMode,
+                    contentDescription = null,
+                    tint = uiState.selectedCardTheme.accent,
+                    modifier = Modifier.size(18.dp)
+                )
+                Text(
+                    text = "Active: ${uiState.selectedCardTheme.label} (saved locally)",
+                    style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
+                    color = TextSecondary
+                )
+            }
+
+            com.cricketlivescore.ui.theme.OledCardTheme.entries.forEach { palette ->
+                val selected = palette == uiState.selectedCardTheme
+                val shape = RoundedCornerShape(12.dp)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(shape)
+                        .background(if (selected) palette.background else SurfaceElevatedHigh.copy(alpha = 0.45f))
+                        .border(
+                            width = if (selected) 1.4.dp else 1.dp,
+                            color = if (selected) palette.accent else BorderSubtle,
+                            shape = shape
+                        )
+                        .clickable { onSelectCardTheme(palette) }
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        // Mini OLED swatch showing bg + accent + text preview
+                        Box(
+                            modifier = Modifier
+                                .size(30.dp)
+                                .clip(CircleShape)
+                                .background(palette.background)
+                                .border(2.dp, palette.accent, CircleShape),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(9.dp)
+                                    .clip(CircleShape)
+                                    .background(palette.primaryText)
+                            )
+                        }
+                        Column {
+                            Text(
+                                text = palette.label,
+                                style = MaterialTheme.typography.titleSmall.copy(
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                                ),
+                                color = if (selected) palette.primaryText else TextPrimary
+                            )
+                            Text(
+                                text = palette.subtitle,
+                                style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
+                                color = if (selected) palette.secondaryText else TextSecondary
+                            )
+                        }
+                    }
+                    if (selected) {
+                        Icon(
+                            imageVector = Icons.Rounded.CheckCircle,
+                            contentDescription = "Selected theme",
+                            tint = palette.accent,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+            }
+        }
+
         // Server / Source Selector
         Text(
             text = "DATA SOURCE SERVER",

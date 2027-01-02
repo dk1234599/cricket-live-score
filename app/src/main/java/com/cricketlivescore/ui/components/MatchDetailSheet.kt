@@ -103,6 +103,9 @@ fun MatchDetailSheet(
     isCommentaryLoading: Boolean = false,
     commentaryError: String? = null,
     onRefreshCommentary: () -> Unit = {},
+    localCommentaryBalls: List<com.cricketlivescore.data.model.CommentaryBall> = emptyList(),
+    scoreDelta: com.cricketlivescore.data.model.ScoreDeltaEvent? = null,
+    knownPlayerProfiles: Map<String, com.cricketlivescore.data.model.PlayerProfile> = emptyMap(),
     activeMoment: com.cricketlivescore.data.model.MatchMomentEvent? = null,
     onDismissMoment: () -> Unit = {},
     onPinLiveScore: ((CricketMatch) -> Unit)? = null,
@@ -453,12 +456,15 @@ fun MatchDetailSheet(
                                 Spacer(modifier = Modifier.height(12.dp))
                             }
 
-                            val latestBall = commentary?.balls?.firstOrNull()
+                            val latestBall = localCommentaryBalls.firstOrNull() ?: commentary?.balls?.firstOrNull()
                             FullInningScorecardSection(
                                 inning = inningsList[safeIndex],
+                                allInnings = inningsList,
                                 isLiveInning = isLive && safeIndex == inningsList.lastIndex,
                                 latestCommentaryBatsman = latestBall?.batsman,
                                 latestCommentaryBowler = latestBall?.bowler,
+                                knownPlayerProfiles = knownPlayerProfiles,
+                                formatLabel = match.displayFormatLabel,
                                 onPlayerClick = onPlayerClick
                             )
 
@@ -507,6 +513,7 @@ fun MatchDetailSheet(
                 DetailTab.COMMENTARY -> {
                     CommentarySection(
                         commentary = commentary,
+                        localBalls = localCommentaryBalls,
                         isLoading = isCommentaryLoading,
                         error = commentaryError,
                         matchQuery = "${match.displayTitle} ${match.date} live commentary",
@@ -526,7 +533,8 @@ fun MatchDetailSheet(
                     LiveGroundAnimationSection(
                         match = match,
                         inning = activeInning,
-                        latestBall = commentary?.balls?.firstOrNull(),
+                        latestBall = commentary?.balls?.firstOrNull() ?: localCommentaryBalls.firstOrNull(),
+                        scoreDelta = scoreDelta,
                         isCommentaryLoading = isCommentaryLoading,
                         onRefreshCommentary = onRefreshCommentary
                     )
@@ -599,6 +607,22 @@ fun MatchDetailSheet(
                                 value = scorecard.umpires.joinToString(", ")
                             )
                         }
+                        scorecard?.matchReferee?.let { ref ->
+                            DetailInfoDivider()
+                            DetailInfoRow(
+                                icon = Icons.Rounded.Groups,
+                                label = "Match Referee",
+                                value = ref
+                            )
+                        }
+                        scorecard?.weather?.let { w ->
+                            DetailInfoDivider()
+                            DetailInfoRow(
+                                icon = Icons.Rounded.Info,
+                                label = "Weather",
+                                value = w
+                            )
+                        }
                         if (!match.seriesName.isNullOrBlank()) {
                             DetailInfoDivider()
                             DetailInfoRow(
@@ -626,14 +650,18 @@ fun MatchDetailSheet(
 @Composable
 private fun CommentarySection(
     commentary: com.cricketlivescore.data.model.MatchCommentary?,
+    localBalls: List<com.cricketlivescore.data.model.CommentaryBall> = emptyList(),
     isLoading: Boolean,
     error: String?,
     matchQuery: String,
     onRefresh: () -> Unit,
     onOpenUrl: (String) -> Unit
 ) {
+    val mergedBalls = remember(localBalls, commentary?.balls) {
+        (localBalls + commentary?.balls.orEmpty()).distinctBy { it.id }
+    }
     when {
-        isLoading -> {
+        isLoading && mergedBalls.isEmpty() -> {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -659,19 +687,24 @@ private fun CommentarySection(
             }
         }
 
-        commentary != null && commentary.hasBalls -> {
+        mergedBalls.isNotEmpty() -> {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
+                    val headerLabel = if (localBalls.isNotEmpty() && commentary?.hasBalls != true) {
+                        "LIVE SCORE COMMENTARY (${mergedBalls.size} • 0 API hits)"
+                    } else {
+                        "RECENT BALLS (${mergedBalls.size})"
+                    }
                     Text(
-                        text = "RECENT BALLS (${commentary.balls.size})",
+                        text = headerLabel,
                         style = MaterialTheme.typography.labelSmall,
                         color = TextMuted
                     )
-                    if (commentary.fromCache) {
+                    if (commentary?.fromCache == true) {
                         Text(
                             text = "Cached",
                             style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
@@ -679,7 +712,7 @@ private fun CommentarySection(
                         )
                     }
                 }
-                commentary.balls.take(36).forEach { ball ->
+                mergedBalls.take(40).forEach { ball ->
                     CommentaryBallRow(ball = ball)
                 }
             }
@@ -806,9 +839,12 @@ private fun CommentaryBallRow(ball: com.cricketlivescore.data.model.CommentaryBa
 @Composable
 private fun FullInningScorecardSection(
     inning: InningCard,
+    allInnings: List<InningCard> = listOf(inning),
     isLiveInning: Boolean,
     latestCommentaryBatsman: String?,
     latestCommentaryBowler: String?,
+    knownPlayerProfiles: Map<String, com.cricketlivescore.data.model.PlayerProfile> = emptyMap(),
+    formatLabel: String = "",
     onPlayerClick: (String, String) -> Unit
 ) {
     val activeBatterRoles = remember(inning.batting, latestCommentaryBatsman) {
@@ -816,6 +852,14 @@ private fun FullInningScorecardSection(
     }
     val currentBowlerIdx = remember(inning.bowling, latestCommentaryBowler, isLiveInning) {
         resolveCurrentBowlerIndex(inning.bowling, latestCommentaryBowler, isLiveInning)
+    }
+    val yetToBatPlayers = remember(inning, allInnings, knownPlayerProfiles, formatLabel) {
+        computeYetToBatPlayers(
+            inning = inning,
+            allInnings = allInnings,
+            knownProfiles = knownPlayerProfiles,
+            formatLabel = formatLabel
+        )
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -879,6 +923,62 @@ private fun FullInningScorecardSection(
                             style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
                             color = TextPrimary
                         )
+                    }
+                }
+
+                // Yet to Bat section (directly below Extras)
+                if (yetToBatPlayers.isNotEmpty()) {
+                    HorizontalDivider(color = BorderSubtle, thickness = 0.8.dp)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(SurfaceElevatedHigh.copy(alpha = 0.55f))
+                            .padding(horizontal = 12.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "YET TO BAT (${yetToBatPlayers.size})",
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                            color = TextMuted,
+                            modifier = Modifier.weight(1f)
+                        )
+                        StatCell("AVG", widthDp = 42, isHeader = true)
+                        StatCell("SR", widthDp = 46, isHeader = true)
+                    }
+                    yetToBatPlayers.forEachIndexed { idx, player ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { onPlayerClick(player.playerId, player.name) }
+                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .padding(end = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Text(
+                                    text = player.name,
+                                    style = MaterialTheme.typography.bodySmall.copy(
+                                        fontWeight = FontWeight.Medium,
+                                        fontSize = 12.5.sp
+                                    ),
+                                    color = TextPrimary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f, fill = false)
+                                )
+                                SquadSkillIcon(skill = player.skill, size = 14.dp)
+                            }
+                            StatCell(player.average, widthDp = 42)
+                            StatCell(player.strikeRate, widthDp = 46)
+                        }
+                        if (idx < yetToBatPlayers.lastIndex) {
+                            HorizontalDivider(color = BorderSubtle.copy(alpha = 0.5f), thickness = 0.5.dp)
+                        }
                     }
                 }
 

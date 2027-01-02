@@ -42,17 +42,38 @@ class CricketViewModel(
     private val reactionsRepository: CricketReactionsRepository = EmptyReactionsRepository,
     private val onMatchesSynced: (List<CricketMatch>) -> Unit = {},
     private val timeFormatter: () -> String = ::defaultTimeLabel,
-    private val clockMillis: () -> Long = { System.currentTimeMillis() }
+    private val clockMillis: () -> Long = { System.currentTimeMillis() },
+    private val themePreferences: com.cricketlivescore.ui.theme.CardThemePreferences =
+        com.cricketlivescore.ui.theme.InMemoryCardThemePreferences()
 ) : ViewModel() {
 
-    private val _uiState = MutableStateFlow(CricketUiState(referenceTimeMillis = clockMillis()))
+    private val _uiState = MutableStateFlow(
+        CricketUiState(
+            referenceTimeMillis = clockMillis(),
+            selectedCardTheme = themePreferences.loadTheme(),
+            staticInfoByMatchId = repository.getAllStaticMatchInfo(),
+            marqueeResetToken = 1
+        )
+    )
     val uiState: StateFlow<CricketUiState> = _uiState.asStateFlow()
 
+    private val scoreSnapshotsByMatchId = mutableMapOf<String, com.cricketlivescore.data.model.ScoreSnapshot>()
+    private var diffSequence = 0L
     private var hasAttemptedNewsLoad = false
     private var hasAttemptedReactionsLoad = false
 
     init {
         refresh(isUserInitiated = false)
+    }
+
+    fun selectCardTheme(theme: com.cricketlivescore.ui.theme.OledCardTheme) {
+        themePreferences.saveTheme(theme)
+        _uiState.update { it.copy(selectedCardTheme = theme) }
+    }
+
+    fun cycleCardTheme() {
+        val next = _uiState.value.selectedCardTheme.next()
+        selectCardTheme(next)
     }
 
     fun markIntroPlayed() {
@@ -134,6 +155,40 @@ class CricketViewModel(
         }
     }
 
+    private fun processScoreSnapshot(
+        match: CricketMatch,
+        scorecard: com.cricketlivescore.data.model.MatchScorecard?
+    ) {
+        val currentSnap = com.cricketlivescore.data.model.buildScoreSnapshot(match, scorecard) ?: return
+        val prevSnap = scoreSnapshotsByMatchId[match.id]
+        // Only advance snapshot when newer or on first observation
+        val isNewerOrEqual = prevSnap == null ||
+            currentSnap.inningIndex > prevSnap.inningIndex ||
+            (currentSnap.inningIndex == prevSnap.inningIndex &&
+                (currentSnap.runs >= prevSnap.runs || currentSnap.wickets >= prevSnap.wickets || currentSnap.balls >= prevSnap.balls))
+        if (!isNewerOrEqual) return
+
+        scoreSnapshotsByMatchId[match.id] = currentSnap
+        val delta = com.cricketlivescore.data.model.diffScoreSnapshots(
+            previous = prevSnap,
+            current = currentSnap,
+            sequenceId = ++diffSequence
+        ) ?: return
+
+        _uiState.update { state ->
+            val existingLocal = state.localCommentaryByMatchId[match.id].orEmpty()
+            val nextLocal = (listOf(delta.commentaryBall) + existingLocal).take(40)
+            state.copy(
+                localCommentaryByMatchId = state.localCommentaryByMatchId + (match.id to nextLocal),
+                latestScoreDeltas = state.latestScoreDeltas + (match.id to delta),
+                marqueeResetToken = if (delta.inningChanged) state.marqueeResetToken + 1 else state.marqueeResetToken
+            )
+        }
+        delta.momentEvent?.let { ev ->
+            recordMomentEvents(match.id, listOf(ev))
+        }
+    }
+
     private fun loadScorecardForMatch(match: CricketMatch, forceRefresh: Boolean) {
         _uiState.update { it.copy(isScorecardLoading = true, scorecardError = null) }
         viewModelScope.launch {
@@ -145,6 +200,36 @@ class CricketViewModel(
                 )
             ) {
                 is ApiResult.Success -> {
+                    // Cache static metadata (series, venue, umpires, referee, toss, weather) ONCE per match
+                    val existingStatic = _uiState.value.staticInfoByMatchId[match.id]
+                    val freshStatic = result.value.toStaticInfo(
+                        fallbackSeries = match.seriesName,
+                        fallbackVenue = match.venue
+                    )
+                    if (existingStatic == null ||
+                        (existingStatic.tossSummary == null && freshStatic.tossSummary != null) ||
+                        (existingStatic.umpires.isEmpty() && freshStatic.umpires.isNotEmpty()) ||
+                        (existingStatic.matchReferee == null && freshStatic.matchReferee != null)
+                    ) {
+                        val mergedStatic = com.cricketlivescore.data.model.MatchStaticInfo(
+                            matchId = match.id,
+                            seriesName = freshStatic.seriesName ?: existingStatic?.seriesName,
+                            venue = freshStatic.venue ?: existingStatic?.venue,
+                            weather = freshStatic.weather ?: existingStatic?.weather,
+                            umpires = if (freshStatic.umpires.isNotEmpty()) freshStatic.umpires else existingStatic?.umpires.orEmpty(),
+                            matchReferee = freshStatic.matchReferee ?: existingStatic?.matchReferee,
+                            tossSummary = freshStatic.tossSummary ?: existingStatic?.tossSummary
+                        )
+                        repository.saveStaticMatchInfo(mergedStatic)
+                        _uiState.update {
+                            it.copy(staticInfoByMatchId = it.staticInfoByMatchId + (match.id to mergedStatic))
+                        }
+                    }
+
+                    if (match.lifecycle == MatchLifecycle.LIVE) {
+                        processScoreSnapshot(match, result.value)
+                    }
+
                     if (_uiState.value.selectedMatch?.id == match.id) {
                         _uiState.update {
                             it.copy(
@@ -278,13 +363,17 @@ class CricketViewModel(
         viewModelScope.launch {
             when (val result = repository.getPlayerInfo(playerId)) {
                 is ApiResult.Success -> {
-                    if (_uiState.value.selectedPlayerName == playerName) {
-                        _uiState.update {
-                            it.copy(
+                    _uiState.update { state ->
+                        val nextKnown = state.knownPlayerProfiles + (result.value.id to result.value)
+                        if (state.selectedPlayerName == playerName) {
+                            state.copy(
                                 selectedPlayerProfile = result.value,
+                                knownPlayerProfiles = nextKnown,
                                 isPlayerLoading = false,
                                 playerError = null
                             )
+                        } else {
+                            state.copy(knownPlayerProfiles = nextKnown)
                         }
                     }
                 }
@@ -402,6 +491,9 @@ class CricketViewModel(
                     val refreshedMatches = result.value.matches
                     onMatchesSynced(refreshedMatches)
                     refreshedMatches.forEach { m ->
+                        if (m.lifecycle == MatchLifecycle.LIVE) {
+                            processScoreSnapshot(m, null)
+                        }
                         val statusEvent = com.cricketlivescore.data.model.detectMomentEventFromStatus(m)
                         if (statusEvent != null) {
                             recordMomentEvents(m.id, listOf(statusEvent))
@@ -534,7 +626,9 @@ class CricketViewModel(
         private val repository: CricketRepository,
         private val newsRepository: CricketNewsRepository,
         private val reactionsRepository: CricketReactionsRepository,
-        private val onMatchesSynced: (List<CricketMatch>) -> Unit = {}
+        private val onMatchesSynced: (List<CricketMatch>) -> Unit = {},
+        private val themePreferences: com.cricketlivescore.ui.theme.CardThemePreferences =
+            com.cricketlivescore.ui.theme.InMemoryCardThemePreferences()
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
@@ -542,7 +636,8 @@ class CricketViewModel(
                 repository = repository,
                 newsRepository = newsRepository,
                 reactionsRepository = reactionsRepository,
-                onMatchesSynced = onMatchesSynced
+                onMatchesSynced = onMatchesSynced,
+                themePreferences = themePreferences
             ) as T
         }
     }

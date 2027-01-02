@@ -121,11 +121,14 @@ class CricketNewsClient(
             "https://news.google.com/rss/search?q=cricket+match+score&hl=en-IN&gl=IN&ceid=IN:en"
         const val ESPNCRICINFO_URL =
             "https://www.espncricinfo.com/rss/content/story/feeds/0.xml"
+        const val BBC_SPORT_CRICKET_URL =
+            "https://feeds.bbci.co.uk/sport/cricket/rss.xml"
         const val DEFAULT_CACHE_TTL_MS = 5L * 60L * 1000L // 5 minutes
 
         val DEFAULT_SOURCES = listOf(
             RssFeedSource(label = "Google News", url = GOOGLE_NEWS_URL),
-            RssFeedSource(label = "ESPNcricinfo", url = ESPNCRICINFO_URL)
+            RssFeedSource(label = "ESPNcricinfo", url = ESPNCRICINFO_URL),
+            RssFeedSource(label = "BBC Sport", url = BBC_SPORT_CRICKET_URL)
         )
 
         fun defaultHttpClient(): OkHttpClient = OkHttpClient.Builder()

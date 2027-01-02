@@ -170,7 +170,9 @@ fun HomeScreen(
                                     onOpenDetail = { tab -> onOpenMatch(m, tab) },
                                     onPinLiveScore = onPinLiveScore,
                                     activeMoment = uiState.activeMatchMoments[m.id],
-                                    onDismissMoment = { onDismissMatchMoment(m.id) }
+                                    onDismissMoment = { onDismissMatchMoment(m.id) },
+                                    staticInfo = uiState.staticInfoByMatchId[m.id],
+                                    marqueeResetToken = uiState.marqueeResetToken
                                 )
                             }
 
@@ -205,6 +207,8 @@ fun HomeScreen(
                             onPinLiveScore = onPinLiveScore,
                             activeMoment = uiState.activeMatchMoments[match.id],
                             onDismissMoment = { onDismissMatchMoment(match.id) },
+                            staticInfo = uiState.staticInfoByMatchId[match.id],
+                            marqueeResetToken = uiState.marqueeResetToken,
                             modifier = Modifier.padding(horizontal = 16.dp)
                         )
                     }

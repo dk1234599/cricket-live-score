@@ -21,6 +21,10 @@ data class CricketUiState(
     val matches: List<CricketMatch> = emptyList(),
     val activeMainTab: MainTab = MainTab.HOME,
     val hasPlayedIntro: Boolean = false,
+    val selectedCardTheme: com.cricketlivescore.ui.theme.OledCardTheme =
+        com.cricketlivescore.ui.theme.OledCardTheme.OBSIDIAN_EMERALD,
+    val staticInfoByMatchId: Map<String, com.cricketlivescore.data.model.MatchStaticInfo> = emptyMap(),
+    val marqueeResetToken: Int = 0,
     val selectedMatchesTab: MatchesTab = MatchesTab.LIVE,
     val selectedCategoryFilter: MatchCategoryFilter = MatchCategoryFilter.ALL,
     val selectedServer: DataSourceServer = DataSourceServer.AUTO_MERGE,
@@ -38,8 +42,10 @@ data class CricketUiState(
     val selectedScorecard: MatchScorecard? = null,
     val isScorecardLoading: Boolean = false,
     val scorecardError: String? = null,
-    // Live ball-by-ball commentary state
+    // Live ball-by-ball commentary state (+ zero-API local score-diff commentary)
     val selectedCommentary: com.cricketlivescore.data.model.MatchCommentary? = null,
+    val localCommentaryByMatchId: Map<String, List<com.cricketlivescore.data.model.CommentaryBall>> = emptyMap(),
+    val latestScoreDeltas: Map<String, com.cricketlivescore.data.model.ScoreDeltaEvent> = emptyMap(),
     val isCommentaryLoading: Boolean = false,
     val commentaryError: String? = null,
     // Milestone & wicket pop-up event tracking (deduped so each event fires once)
@@ -52,6 +58,7 @@ data class CricketUiState(
     val hasSearchedPlayers: Boolean = false,
     val selectedPlayerName: String? = null,
     val selectedPlayerProfile: PlayerProfile? = null,
+    val knownPlayerProfiles: Map<String, PlayerProfile> = emptyMap(),
     val isPlayerLoading: Boolean = false,
     val playerError: String? = null,
     // Feed status

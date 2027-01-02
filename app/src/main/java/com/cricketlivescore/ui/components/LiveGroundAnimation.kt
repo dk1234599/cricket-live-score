@@ -194,18 +194,29 @@ fun LiveGroundAnimationSection(
     latestBall: CommentaryBall?,
     isCommentaryLoading: Boolean,
     onRefreshCommentary: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    scoreDelta: com.cricketlivescore.data.model.ScoreDeltaEvent? = null
 ) {
-    val liveOutcome = remember(latestBall?.id, latestBall?.runs, latestBall?.eventType) {
-        if (latestBall != null) outcomeFromBall(latestBall) else null
+    val effectiveBall = remember(scoreDelta?.eventId, latestBall?.id) {
+        scoreDelta?.commentaryBall ?: latestBall
+    }
+    val liveOutcome = remember(effectiveBall?.id, effectiveBall?.runs, effectiveBall?.eventType) {
+        if (effectiveBall != null) outcomeFromBall(effectiveBall) else null
     }
     var overrideOutcome by remember(match.id) { mutableStateOf<GroundBallOutcome?>(null) }
     var replayTrigger by remember(match.id) { mutableIntStateOf(0) }
 
+    // Automatically snap back to live score-synced animation whenever a fresh score delta arrives
+    LaunchedEffect(scoreDelta?.eventId) {
+        if (scoreDelta != null) {
+            overrideOutcome = null
+        }
+    }
+
     val activeOutcome = overrideOutcome ?: liveOutcome ?: GroundBallOutcome.FOUR
-    val shotDirection = remember(latestBall?.text, activeOutcome, replayTrigger) {
-        if (latestBall != null && overrideOutcome == null && latestBall.text.isNotBlank()) {
-            parseShotDirection(latestBall.text)
+    val shotDirection = remember(effectiveBall?.text, activeOutcome, replayTrigger) {
+        if (effectiveBall != null && overrideOutcome == null && effectiveBall.text.isNotBlank()) {
+            parseShotDirection(effectiveBall.text)
         } else {
             when (activeOutcome) {
                 GroundBallOutcome.DOT -> ShotDirection.MID_OFF
@@ -219,21 +230,21 @@ fun LiveGroundAnimationSection(
         }
     }
 
-    val activeBatterRoles = remember(inning?.batting, latestBall?.batsman) {
-        if (inning != null) resolveActiveBatterRoles(inning.batting, latestBall?.batsman) else emptyMap()
+    val activeBatterRoles = remember(inning?.batting, effectiveBall?.batsman) {
+        if (inning != null) resolveActiveBatterRoles(inning.batting, effectiveBall?.batsman) else emptyMap()
     }
-    val strikerRaw = remember(inning?.batting, activeBatterRoles, latestBall?.batsman) {
+    val strikerRaw = remember(inning?.batting, activeBatterRoles, effectiveBall?.batsman) {
         val fromCard = activeBatterRoles.entries.firstOrNull { it.value == ActiveBatterRole.ON_STRIKE }
             ?.let { inning?.batting?.getOrNull(it.key)?.name }
-        fromCard ?: latestBall?.batsman?.takeIf { it.isNotBlank() } ?: match.shortCodeForTeam(match.teams.firstOrNull().orEmpty()).ifBlank { "STR" }
+        fromCard ?: effectiveBall?.batsman?.takeIf { it.isNotBlank() } ?: match.shortCodeForTeam(match.teams.firstOrNull().orEmpty()).ifBlank { "STR" }
     }
     val nonStrikerRaw = remember(inning?.batting, activeBatterRoles) {
         activeBatterRoles.entries.firstOrNull { it.value == ActiveBatterRole.NON_STRIKER }
             ?.let { inning?.batting?.getOrNull(it.key)?.name }
             ?: "NON-STR"
     }
-    val bowlerRaw = remember(inning?.bowling, latestBall?.bowler) {
-        val fromBall = latestBall?.bowler?.takeIf { it.isNotBlank() }
+    val bowlerRaw = remember(inning?.bowling, effectiveBall?.bowler) {
+        val fromBall = effectiveBall?.bowler?.takeIf { it.isNotBlank() && it != "Live Score Delta" }
         val fromCard = inning?.let {
             resolveCurrentBowlerIndex(it.bowling, fromBall, true)?.let { idx -> it.bowling.getOrNull(idx)?.name }
         }
@@ -245,7 +256,7 @@ fun LiveGroundAnimationSection(
     val bowlerLabel = remember(bowlerRaw) { shortPlayerName(bowlerRaw, "Bowler") }
 
     val progress = remember { Animatable(0f) }
-    LaunchedEffect(latestBall?.id, activeOutcome, replayTrigger) {
+    LaunchedEffect(scoreDelta?.eventId, latestBall?.id, activeOutcome, replayTrigger) {
         progress.snapTo(0f)
         val duration = when (activeOutcome) {
             GroundBallOutcome.TRIPLE -> 3400
@@ -301,8 +312,9 @@ fun LiveGroundAnimationSection(
                 }
                 Column {
                     Text(
-                        text = if (overrideOutcome == null && latestBall != null) {
-                            "${latestBall.overLabel.ifBlank { "Last ball" }} • ${shotDirection.label}"
+                        text = if (overrideOutcome == null && effectiveBall != null) {
+                            val tag = if (scoreDelta != null && effectiveBall.id == scoreDelta.eventId) "Score-synced" else shotDirection.label
+                            "${effectiveBall.overLabel.ifBlank { "Last ball" }} • $tag"
                         } else {
                             "Ground View • ${shotDirection.label}"
                         },
@@ -315,9 +327,9 @@ fun LiveGroundAnimationSection(
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
-                        text = if (overrideOutcome == null && latestBall != null) {
-                            latestBall.text.ifBlank { "$bowlerLabel to $strikerLabel" }
-                        } else if (latestBall == null) {
+                        text = if (overrideOutcome == null && effectiveBall != null) {
+                            effectiveBall.text.ifBlank { "$bowlerLabel to $strikerLabel" }
+                        } else if (effectiveBall == null) {
                             "Preview mode (tap any ball chip below)"
                         } else {
                             "Simulated ${activeOutcome.chipLabel} animation"

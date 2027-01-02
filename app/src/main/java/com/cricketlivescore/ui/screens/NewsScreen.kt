@@ -112,7 +112,7 @@ fun NewsScreen(
                 ) {
                     EmptyStateView(
                         title = "No News Stories Found",
-                        subtitle = "Pull down or tap refresh to fetch the latest cricket headlines from Google News and ESPNcricinfo.",
+                        subtitle = "Pull down or tap refresh to fetch the latest cricket headlines from Google News, ESPNcricinfo, and BBC Sport.",
                         actionLabel = "Refresh News",
                         onAction = onRefreshNews,
                         showRefreshIcon = true
@@ -183,8 +183,17 @@ private fun NewsArticleCard(
     onClick: () -> Unit
 ) {
     val isEspn = article.feedLabel.contains("ESPN", ignoreCase = true)
-    val badgeBg = if (isEspn) FormatBlueContainer else LiveEmeraldContainer
-    val badgeFg = if (isEspn) FormatBlue else LiveEmerald
+    val isBbc = article.feedLabel.contains("BBC", ignoreCase = true)
+    val badgeBg = when {
+        isBbc -> QuotaAmberContainer
+        isEspn -> FormatBlueContainer
+        else -> LiveEmeraldContainer
+    }
+    val badgeFg = when {
+        isBbc -> QuotaAmber
+        isEspn -> FormatBlue
+        else -> LiveEmerald
+    }
 
     Column(
         modifier = Modifier

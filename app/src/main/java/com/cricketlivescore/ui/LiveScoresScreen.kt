@@ -9,13 +9,20 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -25,6 +32,12 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
@@ -57,6 +70,7 @@ import com.cricketlivescore.ui.theme.TextPrimary
 fun LiveScoresScreen(
     uiState: CricketUiState,
     onIntroComplete: () -> Unit,
+    onSelectCardTheme: (com.cricketlivescore.ui.theme.OledCardTheme) -> Unit = {},
     onSelectMainTab: (MainTab) -> Unit,
     onSelectMatchesTab: (MatchesTab) -> Unit,
     onSelectCategoryFilter: (MatchCategoryFilter) -> Unit,
@@ -110,6 +124,11 @@ fun LiveScoresScreen(
         }
     }
 
+    var showThemeMenu by remember { mutableStateOf(false) }
+
+    CompositionLocalProvider(
+        com.cricketlivescore.ui.theme.LocalCardTheme provides uiState.selectedCardTheme
+    ) {
     Scaffold(
         modifier = modifier.fillMaxSize(),
         containerColor = OledBackground,
@@ -150,6 +169,67 @@ fun LiveScoresScreen(
                     }
                 },
                 actions = {
+                    if (uiState.activeMainTab == MainTab.HOME) {
+                        Box(modifier = Modifier.padding(end = 6.dp)) {
+                            IconButton(
+                                onClick = { showThemeMenu = true },
+                                modifier = Modifier
+                                    .size(40.dp)
+                                    .clip(CircleShape)
+                                    .background(uiState.selectedCardTheme.background)
+                                    .border(1.2.dp, uiState.selectedCardTheme.accent, CircleShape)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Palette,
+                                    contentDescription = "Switch card theme",
+                                    tint = uiState.selectedCardTheme.accent,
+                                    modifier = Modifier.size(19.dp)
+                                )
+                            }
+                            DropdownMenu(
+                                expanded = showThemeMenu,
+                                onDismissRequest = { showThemeMenu = false },
+                                modifier = Modifier.background(SurfaceElevated)
+                            ) {
+                                com.cricketlivescore.ui.theme.OledCardTheme.entries.forEach { palette ->
+                                    val isSelected = palette == uiState.selectedCardTheme
+                                    DropdownMenuItem(
+                                        text = {
+                                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .size(14.dp)
+                                                        .clip(CircleShape)
+                                                        .background(palette.background)
+                                                        .border(2.dp, palette.accent, CircleShape)
+                                                )
+                                                Spacer(modifier = Modifier.width(8.dp))
+                                                Text(
+                                                    text = palette.label,
+                                                    color = if (isSelected) palette.accent else TextPrimary
+                                                )
+                                            }
+                                        },
+                                        trailingIcon = if (isSelected) {
+                                            {
+                                                Icon(
+                                                    imageVector = Icons.Rounded.Check,
+                                                    contentDescription = null,
+                                                    tint = palette.accent,
+                                                    modifier = Modifier.size(16.dp)
+                                                )
+                                            }
+                                        } else null,
+                                        onClick = {
+                                            showThemeMenu = false
+                                            onSelectCardTheme(palette)
+                                        }
+                                    )
+                                }
+                            }
+                        }
+                    }
+
                     if (showRefreshButton) {
                         val onRefreshClick = when (uiState.activeMainTab) {
                             MainTab.NEWS -> onRefreshNews
@@ -246,6 +326,7 @@ fun LiveScoresScreen(
                     MainTab.MORE -> MoreScreen(
                         uiState = uiState,
                         onSelectServer = onSelectServer,
+                        onSelectCardTheme = onSelectCardTheme,
                         onSearchPlayers = onSearchPlayers,
                         onPlayerClick = onPlayerClick,
                         onRefresh = onRefresh
@@ -266,6 +347,9 @@ fun LiveScoresScreen(
             commentary = uiState.selectedCommentary,
             isCommentaryLoading = uiState.isCommentaryLoading,
             commentaryError = uiState.commentaryError,
+            localCommentaryBalls = uiState.localCommentaryByMatchId[m.id].orEmpty(),
+            scoreDelta = uiState.latestScoreDeltas[m.id],
+            knownPlayerProfiles = uiState.knownPlayerProfiles,
             activeMoment = uiState.activeMatchMoments[m.id],
             onDismissMoment = { onDismissMatchMoment(m.id) },
             onSelectTab = onSelectDetailTab,
@@ -285,6 +369,7 @@ fun LiveScoresScreen(
             error = uiState.playerError,
             onDismiss = onDismissPlayerSheet
         )
+    }
     }
 }
 

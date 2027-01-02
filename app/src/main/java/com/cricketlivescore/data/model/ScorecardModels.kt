@@ -27,6 +27,10 @@ data class MatchScorecardDataDto(
     val matchWinner: String? = null,
     val playerOfTheMatch: String? = null,
     val umpires: List<String>? = null,
+    val referee: String? = null,
+    val matchReferee: String? = null,
+    val weather: String? = null,
+    val series: String? = null,
     val teams: List<String> = emptyList(),
     val score: List<ScoreDto> = emptyList(),
     val scorecard: List<InningScorecardDto> = emptyList()
@@ -38,7 +42,9 @@ data class InningScorecardDto(
     val batting: List<BattingEntryDto> = emptyList(),
     val bowling: List<BowlingEntryDto> = emptyList(),
     val extras: ExtrasDto? = null,
-    val totals: TotalsDto? = null
+    val totals: TotalsDto? = null,
+    val didNotBat: List<PlayerRefDto>? = null,
+    val yetToBat: List<PlayerRefDto>? = null
 )
 
 @Serializable
@@ -189,6 +195,31 @@ data class InningExtras(
         }
 }
 
+enum class SquadPlayerSkill(val label: String) {
+    BATTER("Batter"),
+    BOWLER("Bowler"),
+    ALL_ROUNDER("All-Rounder"),
+    WICKETKEEPER("Wicketkeeper")
+}
+
+data class YetToBatPlayer(
+    val playerId: String,
+    val name: String,
+    val skill: SquadPlayerSkill = SquadPlayerSkill.BATTER,
+    val average: String = "—",
+    val strikeRate: String = "—"
+)
+
+data class MatchStaticInfo(
+    val matchId: String,
+    val seriesName: String? = null,
+    val venue: String? = null,
+    val weather: String? = null,
+    val umpires: List<String> = emptyList(),
+    val matchReferee: String? = null,
+    val tossSummary: String? = null
+)
+
 data class InningCard(
     val inning: String,
     val batting: List<BattingRow>,
@@ -197,7 +228,8 @@ data class InningCard(
     val totalRuns: Int?,
     val totalWickets: Int?,
     val totalOvers: Double?,
-    val runRate: Double?
+    val runRate: Double?,
+    val yetToBat: List<YetToBatPlayer> = emptyList()
 )
 
 data class MatchScorecard(
@@ -210,10 +242,83 @@ data class MatchScorecard(
     val umpires: List<String>,
     val innings: List<InningCard>,
     val quota: QuotaInfo? = null,
-    val fromCache: Boolean = false
+    val fromCache: Boolean = false,
+    val matchReferee: String? = null,
+    val weather: String? = null,
+    val seriesName: String? = null
 ) {
     val hasDetailedTables: Boolean
         get() = innings.any { it.batting.isNotEmpty() || it.bowling.isNotEmpty() }
+
+    fun toStaticInfo(fallbackSeries: String? = null, fallbackVenue: String? = null): MatchStaticInfo =
+        MatchStaticInfo(
+            matchId = matchId,
+            seriesName = seriesName ?: fallbackSeries,
+            venue = venue ?: fallbackVenue,
+            weather = weather,
+            umpires = umpires,
+            matchReferee = matchReferee,
+            tossSummary = tossSummary
+        )
+}
+
+/**
+ * Builds the continuous circular marquee ticker line shown on Featured Live cards:
+ * Series/Trophy • Venue • Weather • Umpires & Match Referee • Toss Details.
+ */
+fun buildMarqueeTickerText(
+    match: CricketMatch,
+    staticInfo: MatchStaticInfo?
+): String {
+    val parts = mutableListOf<String>()
+    val series = staticInfo?.seriesName?.takeIf { it.isNotBlank() }
+        ?: match.seriesName?.takeIf { it.isNotBlank() }
+    if (series != null) parts.add(series)
+
+    val venue = staticInfo?.venue?.takeIf { it.isNotBlank() }
+        ?: match.venue.takeIf { it.isNotBlank() && !it.equals("Venue TBA", ignoreCase = true) }
+    if (venue != null) parts.add(venue)
+
+    val weather = staticInfo?.weather?.takeIf { it.isNotBlank() }
+        ?: inferWeatherFromConditions(match.conditions)
+    if (weather != null) parts.add(weather)
+
+    val officials = buildList {
+        val umps = staticInfo?.umpires.orEmpty().filter { it.isNotBlank() }
+        if (umps.isNotEmpty()) add("Umpires: ${umps.joinToString(", ")}")
+        val ref = staticInfo?.matchReferee?.takeIf { it.isNotBlank() }
+        if (ref != null) add("Referee: $ref")
+    }
+    if (officials.isNotEmpty()) parts.add(officials.joinToString(" • "))
+
+    val toss = staticInfo?.tossSummary?.takeIf { it.isNotBlank() }
+        ?: extractTossFromStatus(match.status)
+    if (toss != null) parts.add("Toss: $toss")
+
+    if (parts.isEmpty()) {
+        parts.add(match.displayFormatLabel)
+        parts.add(match.displayTitle)
+    }
+    return parts.joinToString("  •  ")
+}
+
+private fun inferWeatherFromConditions(conditions: List<MatchCondition>): String? {
+    val labels = conditions.mapNotNull { cond ->
+        when (cond) {
+            MatchCondition.RAIN -> "Rain / Wet outfield"
+            MatchCondition.CLOUDY -> "Overcast / Cloudy"
+            MatchCondition.BAD_LIGHT -> "Bad light"
+            else -> null
+        }
+    }
+    return labels.takeIf { it.isNotEmpty() }?.joinToString(", ")
+}
+
+private fun extractTossFromStatus(status: String): String? {
+    val l = status.lowercase()
+    return if (l.contains("won the toss") || l.contains("opt to") || l.contains("opted to") || l.contains("elected to")) {
+        status.trim()
+    } else null
 }
 
 data class PlayerSearchItem(
@@ -293,6 +398,16 @@ fun MatchScorecardDataDto.toDomain(quota: QuotaInfo? = null): MatchScorecard {
                 penalty = e.p ?: 0
             )
         }
+        val apiYetToBat = (dto.didNotBat.orEmpty() + dto.yetToBat.orEmpty())
+            .filter { it.name.isNotBlank() }
+            .distinctBy { it.name.trim().lowercase() }
+            .map { ref ->
+                YetToBatPlayer(
+                    playerId = ref.id,
+                    name = ref.name.trim(),
+                    skill = SquadPlayerSkill.BATTER
+                )
+            }
         InningCard(
             inning = dto.inning.trim().ifBlank { "Innings" },
             batting = battingRows,
@@ -301,7 +416,8 @@ fun MatchScorecardDataDto.toDomain(quota: QuotaInfo? = null): MatchScorecard {
             totalRuns = dto.totals?.runs,
             totalWickets = dto.totals?.wickets,
             totalOvers = dto.totals?.overs,
-            runRate = dto.totals?.runRate
+            runRate = dto.totals?.runRate,
+            yetToBat = apiYetToBat
         )
     }
 
@@ -314,7 +430,10 @@ fun MatchScorecardDataDto.toDomain(quota: QuotaInfo? = null): MatchScorecard {
         playerOfTheMatch = playerOfTheMatch?.trim()?.takeIf { it.isNotEmpty() },
         umpires = umpires.orEmpty().filter { it.isNotBlank() },
         innings = cards,
-        quota = quota
+        quota = quota,
+        matchReferee = (matchReferee ?: referee)?.trim()?.takeIf { it.isNotEmpty() },
+        weather = weather?.trim()?.takeIf { it.isNotEmpty() },
+        seriesName = series?.trim()?.takeIf { it.isNotEmpty() }
     )
 }
 
