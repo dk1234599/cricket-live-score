@@ -42,8 +42,7 @@ class LiveGroundAndSkillsTest {
                 balls = 20,
                 fours = 2,
                 sixes = 1,
-                strikeRate = 140.0,
-                isNotOut = true
+                strikeRate = 140.0
             )
         }
         assertEquals(BowlerSkill.ALL_ROUNDER, resolveBowlerSkill("Local Player", battingRows = batting))
@@ -58,21 +57,21 @@ class LiveGroundAndSkillsTest {
                 CommentaryBall(
                     id = "b-6",
                     overLabel = "18.2",
-                    runs = 6,
-                    isWicket = false,
-                    text = "Launched straight over long-on!",
+                    inning = "India Inning 1",
                     batsman = "Kohli",
                     bowler = "Starc",
+                    runs = 6,
+                    text = "Launched straight over long-on!",
                     eventType = BallEventType.SIX
                 ),
                 CommentaryBall(
                     id = "b-4",
                     overLabel = "18.1",
-                    runs = 4,
-                    isWicket = false,
-                    text = "Crisp drive through extra cover",
+                    inning = "India Inning 1",
                     batsman = "Kohli",
                     bowler = "Starc",
+                    runs = 4,
+                    text = "Crisp drive through extra cover",
                     eventType = BallEventType.FOUR
                 )
             )
@@ -97,11 +96,11 @@ class LiveGroundAndSkillsTest {
         fun ball(type: BallEventType, runs: Int) = CommentaryBall(
             id = "id-$type-$runs",
             overLabel = "1.1",
-            runs = runs,
-            isWicket = type == BallEventType.WICKET,
-            text = "",
+            inning = "India Inning 1",
             batsman = "A",
             bowler = "B",
+            runs = runs,
+            text = "",
             eventType = type
         )
         assertEquals(GroundBallOutcome.DOT, outcomeFromBall(ball(BallEventType.DOT, 0)))
@@ -111,7 +110,7 @@ class LiveGroundAndSkillsTest {
         assertEquals(GroundBallOutcome.FOUR, outcomeFromBall(ball(BallEventType.FOUR, 4)))
         assertEquals(GroundBallOutcome.SIX, outcomeFromBall(ball(BallEventType.SIX, 6)))
         assertEquals(GroundBallOutcome.WICKET, outcomeFromBall(ball(BallEventType.WICKET, 0)))
-        assertEquals(GroundBallOutcome.FOUR, outcomeFromBall(ball(BallEventType.NORMAL, 4)))
-        assertEquals(GroundBallOutcome.TRIPLE, outcomeFromBall(ball(BallEventType.NORMAL, 3)))
+        assertEquals(GroundBallOutcome.FOUR, outcomeFromBall(ball(BallEventType.OTHER, 4)))
+        assertEquals(GroundBallOutcome.TRIPLE, outcomeFromBall(ball(BallEventType.BYE, 3)))
     }
 }

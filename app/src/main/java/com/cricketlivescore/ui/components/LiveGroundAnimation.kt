@@ -144,7 +144,7 @@ fun outcomeFromBall(ball: CommentaryBall?): GroundBallOutcome {
         BallEventType.DOUBLE -> GroundBallOutcome.DOUBLE
         BallEventType.TRIPLE -> GroundBallOutcome.TRIPLE
         BallEventType.WIDE, BallEventType.NO_BALL -> GroundBallOutcome.SINGLE
-        BallEventType.NORMAL -> when (ball.runs) {
+        BallEventType.BYE, BallEventType.OTHER -> when (ball.runs) {
             0 -> GroundBallOutcome.DOT
             1 -> GroundBallOutcome.SINGLE
             2 -> GroundBallOutcome.DOUBLE
