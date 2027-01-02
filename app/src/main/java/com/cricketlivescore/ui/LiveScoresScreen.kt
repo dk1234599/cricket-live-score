@@ -124,8 +124,6 @@ fun LiveScoresScreen(
         }
     }
 
-    var showThemeMenu by remember { mutableStateOf(false) }
-
     CompositionLocalProvider(
         com.cricketlivescore.ui.theme.LocalCardTheme provides uiState.selectedCardTheme
     ) {
@@ -148,7 +146,7 @@ fun LiveScoresScreen(
                         } else {
                             Text(
                                 text = when (uiState.activeMainTab) {
-                                    MainTab.HOME -> "Crickey Live"
+                                    MainTab.HOME -> "Cricket Live"
                                     MainTab.MATCHES -> "Matches"
                                     MainTab.REACTIONS -> "Reactions"
                                     MainTab.NEWS -> "News"
@@ -169,67 +167,6 @@ fun LiveScoresScreen(
                     }
                 },
                 actions = {
-                    if (uiState.activeMainTab == MainTab.HOME) {
-                        Box(modifier = Modifier.padding(end = 6.dp)) {
-                            IconButton(
-                                onClick = { showThemeMenu = true },
-                                modifier = Modifier
-                                    .size(40.dp)
-                                    .clip(CircleShape)
-                                    .background(uiState.selectedCardTheme.background)
-                                    .border(1.2.dp, uiState.selectedCardTheme.accent, CircleShape)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Palette,
-                                    contentDescription = "Switch card theme",
-                                    tint = uiState.selectedCardTheme.accent,
-                                    modifier = Modifier.size(19.dp)
-                                )
-                            }
-                            DropdownMenu(
-                                expanded = showThemeMenu,
-                                onDismissRequest = { showThemeMenu = false },
-                                modifier = Modifier.background(SurfaceElevated)
-                            ) {
-                                com.cricketlivescore.ui.theme.OledCardTheme.entries.forEach { palette ->
-                                    val isSelected = palette == uiState.selectedCardTheme
-                                    DropdownMenuItem(
-                                        text = {
-                                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                                Box(
-                                                    modifier = Modifier
-                                                        .size(14.dp)
-                                                        .clip(CircleShape)
-                                                        .background(palette.background)
-                                                        .border(2.dp, palette.accent, CircleShape)
-                                                )
-                                                Spacer(modifier = Modifier.width(8.dp))
-                                                Text(
-                                                    text = palette.label,
-                                                    color = if (isSelected) palette.accent else TextPrimary
-                                                )
-                                            }
-                                        },
-                                        trailingIcon = if (isSelected) {
-                                            {
-                                                Icon(
-                                                    imageVector = Icons.Rounded.Check,
-                                                    contentDescription = null,
-                                                    tint = palette.accent,
-                                                    modifier = Modifier.size(16.dp)
-                                                )
-                                            }
-                                        } else null,
-                                        onClick = {
-                                            showThemeMenu = false
-                                            onSelectCardTheme(palette)
-                                        }
-                                    )
-                                }
-                            }
-                        }
-                    }
-
                     if (showRefreshButton) {
                         val onRefreshClick = when (uiState.activeMainTab) {
                             MainTab.NEWS -> onRefreshNews
@@ -350,6 +287,7 @@ fun LiveScoresScreen(
             localCommentaryBalls = uiState.localCommentaryByMatchId[m.id].orEmpty(),
             scoreDelta = uiState.latestScoreDeltas[m.id],
             knownPlayerProfiles = uiState.knownPlayerProfiles,
+            matchSquad = uiState.selectedMatchSquad,
             activeMoment = uiState.activeMatchMoments[m.id],
             onDismissMoment = { onDismissMatchMoment(m.id) },
             onSelectTab = onSelectDetailTab,

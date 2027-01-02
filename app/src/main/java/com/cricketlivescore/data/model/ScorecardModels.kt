@@ -101,6 +101,51 @@ data class TotalsDto(
     val runRate: Double? = null
 )
 
+// --- Match Squad DTOs (/v1/match_squad) ---
+
+@Serializable
+data class MatchSquadResponse(
+    val status: String = "",
+    val data: List<TeamSquadDto>? = null,
+    val reason: String? = null,
+    val info: ApiInfoDto? = null
+)
+
+@Serializable
+data class TeamSquadDto(
+    val teamName: String = "",
+    val shortname: String? = null,
+    val players: List<SquadPlayerDto> = emptyList()
+)
+
+@Serializable
+data class SquadPlayerDto(
+    val id: String = "",
+    val name: String = "",
+    val role: String? = null,
+    val battingStyle: String? = null,
+    val bowlingStyle: String? = null
+)
+
+data class SquadPlayer(
+    val id: String,
+    val name: String,
+    val role: String = "",
+    val battingStyle: String = "",
+    val bowlingStyle: String = ""
+)
+
+data class TeamSquad(
+    val teamName: String,
+    val shortName: String = "",
+    val players: List<SquadPlayer> = emptyList()
+)
+
+data class MatchSquad(
+    val matchId: String,
+    val teams: List<TeamSquad> = emptyList()
+)
+
 // --- Player Search & Info DTOs (/v1/players, /v1/players_info) ---
 
 @Serializable

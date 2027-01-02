@@ -49,21 +49,21 @@ class MainActivity : ComponentActivity() {
         )
 
         setContent {
-            CricketLiveScoreTheme {
-                val appContext = applicationContext
-                val viewModel: CricketViewModel = viewModel(
-                    factory = CricketViewModel.Factory(
-                        repository = repository,
-                        newsRepository = newsRepository,
-                        reactionsRepository = reactionsRepository,
-                        onMatchesSynced = { matches ->
-                            CricketAppWidgetProvider.saveSnapshot(appContext, matches)
-                        },
-                        themePreferences = com.cricketlivescore.ui.theme.SharedPrefsCardThemePreferences(appContext)
-                    )
+            val appContext = applicationContext
+            val viewModel: CricketViewModel = viewModel(
+                factory = CricketViewModel.Factory(
+                    repository = repository,
+                    newsRepository = newsRepository,
+                    reactionsRepository = reactionsRepository,
+                    onMatchesSynced = { matches ->
+                        CricketAppWidgetProvider.saveSnapshot(appContext, matches)
+                    },
+                    themePreferences = com.cricketlivescore.ui.theme.SharedPrefsCardThemePreferences(appContext)
                 )
-                val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+            )
+            val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
+            CricketLiveScoreTheme(cardTheme = uiState.selectedCardTheme) {
                 LiveScoresScreen(
                     uiState = uiState,
                     onIntroComplete = viewModel::markIntroPlayed,

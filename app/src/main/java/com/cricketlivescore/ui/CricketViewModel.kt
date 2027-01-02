@@ -112,6 +112,7 @@ class CricketViewModel(
                 selectedScorecard = null,
                 scorecardError = null,
                 isScorecardLoading = true,
+                selectedMatchSquad = null,
                 selectedCommentary = null,
                 commentaryError = null,
                 isCommentaryLoading = initialTab == DetailTab.COMMENTARY || initialTab == DetailTab.LIVE_ANIMATION
@@ -248,6 +249,11 @@ class CricketViewModel(
                                 )
                             )
                         }
+                        if (_uiState.value.selectedMatchSquad == null &&
+                            result.value.innings.any { it.yetToBat.isEmpty() }
+                        ) {
+                            launchSquadFetch(match.id)
+                        }
                     }
                 }
                 is ApiResult.Error -> {
@@ -260,6 +266,15 @@ class CricketViewModel(
                         }
                     }
                 }
+            }
+        }
+    }
+
+    private fun launchSquadFetch(matchId: String) {
+        viewModelScope.launch {
+            val result = repository.getMatchSquad(matchId)
+            if (result is ApiResult.Success && _uiState.value.selectedMatch?.id == matchId) {
+                _uiState.update { it.copy(selectedMatchSquad = result.value) }
             }
         }
     }
@@ -417,6 +432,7 @@ class CricketViewModel(
             it.copy(
                 selectedMatch = null,
                 selectedScorecard = null,
+                selectedMatchSquad = null,
                 isScorecardLoading = false,
                 scorecardError = null,
                 selectedCommentary = null,

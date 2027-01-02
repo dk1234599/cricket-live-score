@@ -61,7 +61,7 @@ fun AnimatedCricketLogo(
                 verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy((-3).dp)
             ) {
                 Text(
-                    text = "Crickey Live",
+                    text = "Cricket Live",
                     style = MaterialTheme.typography.headlineSmall.copy(
                         fontSize = 20.sp,
                         fontWeight = FontWeight.Bold,
@@ -138,7 +138,7 @@ fun AnimatedCricketLogo(
             }
         ) {
             Text(
-                text = "Crickey Live",
+                text = "Cricket Live",
                 style = MaterialTheme.typography.headlineSmall.copy(
                     fontSize = 20.sp,
                     fontWeight = FontWeight.Bold,

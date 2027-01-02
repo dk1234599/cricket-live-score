@@ -36,9 +36,9 @@ class OledThemeAndScoreDiffTest {
 
     @Test
     fun oledCardTheme_containsExactRequestedPalettesAndCycles() {
-        assertEquals(0xFF120E0B.toInt(), OledCardTheme.WARM_ESPRESSO.background.toArgb())
-        assertEquals(0xFF0A0F0D.toInt(), OledCardTheme.OBSIDIAN_EMERALD.background.toArgb())
-        assertEquals(0xFF0D0D10.toInt(), OledCardTheme.MIDNIGHT_AMBER.background.toArgb())
+        assertEquals(0xFF211610.toInt(), OledCardTheme.WARM_ESPRESSO.background.toArgb())
+        assertEquals(0xFF0F1A16.toInt(), OledCardTheme.OBSIDIAN_EMERALD.background.toArgb())
+        assertEquals(0xFF1B160E.toInt(), OledCardTheme.MIDNIGHT_AMBER.background.toArgb())
 
         val prefs = InMemoryCardThemePreferences()
         assertEquals(OledCardTheme.OBSIDIAN_EMERALD, prefs.loadTheme())

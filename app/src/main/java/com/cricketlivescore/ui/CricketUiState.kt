@@ -42,6 +42,7 @@ data class CricketUiState(
     val selectedScorecard: MatchScorecard? = null,
     val isScorecardLoading: Boolean = false,
     val scorecardError: String? = null,
+    val selectedMatchSquad: com.cricketlivescore.data.model.MatchSquad? = null,
     // Live ball-by-ball commentary state (+ zero-API local score-diff commentary)
     val selectedCommentary: com.cricketlivescore.data.model.MatchCommentary? = null,
     val localCommentaryByMatchId: Map<String, List<com.cricketlivescore.data.model.CommentaryBall>> = emptyMap(),

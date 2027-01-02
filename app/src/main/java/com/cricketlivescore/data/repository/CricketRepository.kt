@@ -50,6 +50,9 @@ interface CricketRepository {
     fun getAllStaticMatchInfo(): Map<String, com.cricketlivescore.data.model.MatchStaticInfo> = emptyMap()
 
     fun saveStaticMatchInfo(info: com.cricketlivescore.data.model.MatchStaticInfo) = Unit
+
+    suspend fun getMatchSquad(matchId: String): ApiResult<com.cricketlivescore.data.model.MatchSquad> =
+        ApiResult.Error(ApiError.ApiFailure("Squad unavailable"))
 }
 
 /**
@@ -327,6 +330,20 @@ class NetworkCricketRepository(
 
     override fun saveStaticMatchInfo(info: com.cricketlivescore.data.model.MatchStaticInfo) {
         localCache.saveStaticMatchInfo(info)
+    }
+
+    override suspend fun getMatchSquad(matchId: String): ApiResult<com.cricketlivescore.data.model.MatchSquad> {
+        val cleanId = matchId.trim()
+        if (cleanId.isEmpty()) return ApiResult.Error(ApiError.ApiFailure("Invalid match ID."))
+        val cached = localCache.loadMatchSquad(cleanId)
+        if (cached != null && cached.teams.isNotEmpty()) {
+            return ApiResult.Success(cached)
+        }
+        val fresh = apiClient.fetchMatchSquad(cleanId)
+        if (fresh is ApiResult.Success && fresh.value.teams.isNotEmpty()) {
+            localCache.saveMatchSquad(fresh.value)
+        }
+        return fresh
     }
 
     companion object {

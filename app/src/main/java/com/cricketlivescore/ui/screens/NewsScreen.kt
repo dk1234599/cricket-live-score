@@ -182,6 +182,7 @@ private fun NewsArticleCard(
     nowMillis: Long,
     onClick: () -> Unit
 ) {
+    val cardTheme = com.cricketlivescore.ui.theme.LocalCardTheme.current
     val isEspn = article.feedLabel.contains("ESPN", ignoreCase = true)
     val isBbc = article.feedLabel.contains("BBC", ignoreCase = true)
     val badgeBg = when {
@@ -199,8 +200,8 @@ private fun NewsArticleCard(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(18.dp))
-            .background(SurfaceElevated)
-            .border(1.dp, BorderSubtle, RoundedCornerShape(18.dp))
+            .background(cardTheme.background)
+            .border(1.dp, cardTheme.subtleBorder, RoundedCornerShape(18.dp))
             .clickable(onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 14.dp)
     ) {
@@ -232,7 +233,7 @@ private fun NewsArticleCard(
                 style = MaterialTheme.typography.bodySmall.copy(
                     fontFeatureSettings = "tnum"
                 ),
-                color = TextMuted,
+                color = cardTheme.secondaryText,
                 maxLines = 1
             )
         }
@@ -246,7 +247,7 @@ private fun NewsArticleCard(
                 lineHeight = 21.sp,
                 fontWeight = FontWeight.SemiBold
             ),
-            color = TextPrimary,
+            color = cardTheme.primaryText,
             maxLines = 3,
             overflow = TextOverflow.Ellipsis
         )

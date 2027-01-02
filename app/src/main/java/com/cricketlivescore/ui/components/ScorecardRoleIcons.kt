@@ -498,21 +498,23 @@ fun computeYetToBatPlayers(
     inning: com.cricketlivescore.data.model.InningCard,
     allInnings: List<com.cricketlivescore.data.model.InningCard>,
     knownProfiles: Map<String, com.cricketlivescore.data.model.PlayerProfile> = emptyMap(),
-    formatLabel: String = ""
+    formatLabel: String = "",
+    matchSquad: com.cricketlivescore.data.model.MatchSquad? = null
 ): List<com.cricketlivescore.data.model.YetToBatPlayer> {
     val alreadyBattedNames = inning.batting
         .filter { row ->
             val d = row.dismissalText.lowercase(Locale.US)
             !d.contains("did not bat") && !d.contains("yet to bat")
         }
-        .map { it.name.trim().lowercase(Locale.US) }
+        .map { parsePlayerNameMarkers(it.name).cleanName.lowercase(Locale.US) }
         .toSet()
 
     val candidates = LinkedHashMap<String, Triple<String, String, Boolean>>() // lowerName -> (id, displayName, didBowl)
+    val squadRoles = mutableMapOf<String, String>()
 
     // 1. API yetToBat / didNotBat
     inning.yetToBat.forEach { p ->
-        val k = p.name.trim().lowercase(Locale.US)
+        val k = parsePlayerNameMarkers(p.name).cleanName.lowercase(Locale.US)
         if (k.isNotEmpty() && k !in alreadyBattedNames) {
             candidates.putIfAbsent(k, Triple(p.playerId, p.name.trim(), false))
         }
@@ -522,21 +524,42 @@ fun computeYetToBatPlayers(
     inning.batting.forEach { row ->
         val d = row.dismissalText.lowercase(Locale.US)
         if (d.contains("did not bat") || d.contains("yet to bat")) {
-            val k = row.name.trim().lowercase(Locale.US)
+            val k = parsePlayerNameMarkers(row.name).cleanName.lowercase(Locale.US)
             if (k.isNotEmpty()) candidates.putIfAbsent(k, Triple(row.playerId, row.name.trim(), false))
         }
     }
 
-    // 3. Teammates who bowled in an opposing inning (different inning name)
+    // 3. Teammates from match_squad matching this batting inning's team name
+    if (matchSquad != null && matchSquad.teams.isNotEmpty()) {
+        val inningLower = inning.inning.trim().lowercase(Locale.US)
+        val matchedTeam = matchSquad.teams.firstOrNull { team ->
+            val tn = team.teamName.trim().lowercase(Locale.US)
+            val sn = team.shortName.trim().lowercase(Locale.US)
+            (tn.isNotEmpty() && inningLower.contains(tn)) ||
+                (sn.length >= 2 && Regex("""\b${Regex.escape(sn)}\b""").containsMatchIn(inningLower))
+        } ?: matchSquad.teams.maxByOrNull { team ->
+            team.players.count { p ->
+                parsePlayerNameMarkers(p.name).cleanName.lowercase(Locale.US) in alreadyBattedNames
+            }
+        }
+        matchedTeam?.players?.forEach { sp ->
+            val cleanLower = parsePlayerNameMarkers(sp.name).cleanName.lowercase(Locale.US)
+            if (sp.role.isNotBlank()) squadRoles[cleanLower] = sp.role
+            if (cleanLower.isNotEmpty() && cleanLower !in alreadyBattedNames) {
+                candidates.putIfAbsent(cleanLower, Triple(sp.id, sp.name.trim(), false))
+            }
+        }
+    }
+
+    // 4. Teammates who bowled in an opposing inning (different inning name)
     val thisInningKey = inning.inning.trim().lowercase(Locale.US)
     allInnings.forEach { other ->
         if (other.inning.trim().lowercase(Locale.US) != thisInningKey && other.bowling.isNotEmpty()) {
-            // Check that opposing inning's batting side isn't the same team
-            val otherBatNames = other.batting.map { it.name.trim().lowercase(Locale.US) }.toSet()
+            val otherBatNames = other.batting.map { parsePlayerNameMarkers(it.name).cleanName.lowercase(Locale.US) }.toSet()
             val overlapWithCurrentBat = alreadyBattedNames.count { it in otherBatNames }
             if (overlapWithCurrentBat <= 1) {
                 other.bowling.forEach { bw ->
-                    val k = bw.name.trim().lowercase(Locale.US)
+                    val k = parsePlayerNameMarkers(bw.name).cleanName.lowercase(Locale.US)
                     if (k.isNotEmpty() && k !in alreadyBattedNames) {
                         candidates[k] = Triple(bw.playerId, bw.name.trim(), true)
                     }
@@ -546,9 +569,10 @@ fun computeYetToBatPlayers(
     }
 
     val fmtNorm = formatLabel.lowercase(Locale.US)
-    return candidates.values.map { (id, name, didBowl) ->
+    return candidates.entries.map { (cleanLower, triple) ->
+        val (id, name, didBowl) = triple
         val profile = knownProfiles[id]
-            ?: knownProfiles.values.firstOrNull { namesLikelyMatch(it.name, name.lowercase(Locale.US)) }
+            ?: knownProfiles.values.firstOrNull { namesLikelyMatch(it.name, cleanLower) }
         val statRow = profile?.formatStats?.firstOrNull { fs ->
             val fl = fs.formatLabel.lowercase(Locale.US)
             fmtNorm.isNotEmpty() && (fmtNorm.contains(fl) || fl.contains(fmtNorm.replace("i", "")))
@@ -558,7 +582,7 @@ fun computeYetToBatPlayers(
         val resolvedSkill = if (apiSkill != null && apiSkill != com.cricketlivescore.data.model.SquadPlayerSkill.BATTER) {
             apiSkill
         } else {
-            resolveSquadPlayerSkill(name, apiRole = profile?.role, didBowl = didBowl)
+            resolveSquadPlayerSkill(name, apiRole = profile?.role ?: squadRoles[cleanLower], didBowl = didBowl)
         }
 
         com.cricketlivescore.data.model.YetToBatPlayer(

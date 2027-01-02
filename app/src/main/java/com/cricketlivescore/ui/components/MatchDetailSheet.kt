@@ -106,6 +106,7 @@ fun MatchDetailSheet(
     localCommentaryBalls: List<com.cricketlivescore.data.model.CommentaryBall> = emptyList(),
     scoreDelta: com.cricketlivescore.data.model.ScoreDeltaEvent? = null,
     knownPlayerProfiles: Map<String, com.cricketlivescore.data.model.PlayerProfile> = emptyMap(),
+    matchSquad: com.cricketlivescore.data.model.MatchSquad? = null,
     activeMoment: com.cricketlivescore.data.model.MatchMomentEvent? = null,
     onDismissMoment: () -> Unit = {},
     onPinLiveScore: ((CricketMatch) -> Unit)? = null,
@@ -465,6 +466,7 @@ fun MatchDetailSheet(
                                 latestCommentaryBowler = latestBall?.bowler,
                                 knownPlayerProfiles = knownPlayerProfiles,
                                 formatLabel = match.displayFormatLabel,
+                                matchSquad = matchSquad,
                                 onPlayerClick = onPlayerClick
                             )
 
@@ -845,20 +847,26 @@ private fun FullInningScorecardSection(
     latestCommentaryBowler: String?,
     knownPlayerProfiles: Map<String, com.cricketlivescore.data.model.PlayerProfile> = emptyMap(),
     formatLabel: String = "",
+    matchSquad: com.cricketlivescore.data.model.MatchSquad? = null,
     onPlayerClick: (String, String) -> Unit
 ) {
+    val cardTheme = com.cricketlivescore.ui.theme.LocalCardTheme.current
     val activeBatterRoles = remember(inning.batting, latestCommentaryBatsman) {
         resolveActiveBatterRoles(inning.batting, latestCommentaryBatsman)
     }
     val currentBowlerIdx = remember(inning.bowling, latestCommentaryBowler, isLiveInning) {
         resolveCurrentBowlerIndex(inning.bowling, latestCommentaryBowler, isLiveInning)
     }
-    val yetToBatPlayers = remember(inning, allInnings, knownPlayerProfiles, formatLabel) {
+    val purpleCapIdx = remember(inning.bowling) {
+        resolvePurpleCapBowlerIndex(inning.bowling)
+    }
+    val yetToBatPlayers = remember(inning, allInnings, knownPlayerProfiles, formatLabel, matchSquad) {
         computeYetToBatPlayers(
             inning = inning,
             allInnings = allInnings,
             knownProfiles = knownPlayerProfiles,
-            formatLabel = formatLabel
+            formatLabel = formatLabel,
+            matchSquad = matchSquad
         )
     }
 
@@ -869,14 +877,14 @@ private fun FullInningScorecardSection(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(16.dp))
-                    .background(SurfaceElevated)
-                    .border(1.dp, BorderSubtle, RoundedCornerShape(16.dp))
+                    .background(cardTheme.background)
+                    .border(1.dp, cardTheme.subtleBorder, RoundedCornerShape(16.dp))
             ) {
                 // Header
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(SurfaceElevatedHigh.copy(alpha = 0.7f))
+                        .background(cardTheme.surfaceHigh)
                         .padding(horizontal = 12.dp, vertical = 9.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -946,6 +954,7 @@ private fun FullInningScorecardSection(
                         StatCell("SR", widthDp = 46, isHeader = true)
                     }
                     yetToBatPlayers.forEachIndexed { idx, player ->
+                        val parsed = remember(player.name) { parsePlayerNameMarkers(player.name) }
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -958,37 +967,40 @@ private fun FullInningScorecardSection(
                                     .weight(1f)
                                     .padding(end = 6.dp),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)
                             ) {
                                 Text(
-                                    text = player.name,
+                                    text = parsed.cleanName,
                                     style = MaterialTheme.typography.bodySmall.copy(
                                         fontWeight = FontWeight.Medium,
                                         fontSize = 12.5.sp
                                     ),
-                                    color = TextPrimary,
+                                    color = cardTheme.primaryText,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.weight(1f, fill = false)
                                 )
+                                parsed.leadership?.let { role ->
+                                    LeadershipBadge(role = role)
+                                }
                                 SquadSkillIcon(skill = player.skill, size = 14.dp)
                             }
                             StatCell(player.average, widthDp = 42)
                             StatCell(player.strikeRate, widthDp = 46)
                         }
                         if (idx < yetToBatPlayers.lastIndex) {
-                            HorizontalDivider(color = BorderSubtle.copy(alpha = 0.5f), thickness = 0.5.dp)
+                            HorizontalDivider(color = cardTheme.subtleBorder.copy(alpha = 0.6f), thickness = 0.5.dp)
                         }
                     }
                 }
 
                 // Total row
                 if (inning.totalRuns != null) {
-                    HorizontalDivider(color = BorderSubtle, thickness = 0.8.dp)
+                    HorizontalDivider(color = cardTheme.subtleBorder, thickness = 0.8.dp)
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .background(SurfaceElevatedHigh.copy(alpha = 0.45f))
+                            .background(cardTheme.surfaceHigh.copy(alpha = 0.75f))
                             .padding(horizontal = 12.dp, vertical = 10.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
@@ -996,7 +1008,7 @@ private fun FullInningScorecardSection(
                         Text(
                             text = "Total",
                             style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                            color = TextPrimary
+                            color = cardTheme.primaryText
                         )
                         val totalText = buildString {
                             append(inning.totalRuns)
@@ -1012,7 +1024,7 @@ private fun FullInningScorecardSection(
                                 fontWeight = FontWeight.Bold,
                                 fontFeatureSettings = "tnum"
                             ),
-                            color = LiveEmerald
+                            color = cardTheme.accent
                         )
                     }
                 }
@@ -1025,20 +1037,20 @@ private fun FullInningScorecardSection(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(16.dp))
-                    .background(SurfaceElevated)
-                    .border(1.dp, BorderSubtle, RoundedCornerShape(16.dp))
+                    .background(cardTheme.background)
+                    .border(1.dp, cardTheme.subtleBorder, RoundedCornerShape(16.dp))
             ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(SurfaceElevatedHigh.copy(alpha = 0.7f))
+                        .background(cardTheme.surfaceHigh)
                         .padding(horizontal = 12.dp, vertical = 9.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
                         text = "BOWLER",
                         style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                        color = TextMuted,
+                        color = cardTheme.secondaryText,
                         modifier = Modifier.weight(1f)
                     )
                     StatCell("O", widthDp = 34, isHeader = true)
@@ -1056,10 +1068,11 @@ private fun FullInningScorecardSection(
                         row = row,
                         skill = skill,
                         isCurrentBowler = idx == currentBowlerIdx,
+                        isPurpleCap = idx == purpleCapIdx,
                         onClick = { onPlayerClick(row.playerId, row.name) }
                     )
                     if (idx < inning.bowling.lastIndex) {
-                        HorizontalDivider(color = BorderSubtle.copy(alpha = 0.6f), thickness = 0.6.dp)
+                        HorizontalDivider(color = cardTheme.subtleBorder.copy(alpha = 0.6f), thickness = 0.6.dp)
                     }
                 }
             }
@@ -1073,6 +1086,12 @@ private fun BattingTableRow(
     activeRole: ActiveBatterRole?,
     onClick: () -> Unit
 ) {
+    val cardTheme = com.cricketlivescore.ui.theme.LocalCardTheme.current
+    val parsed = remember(row.name) { parsePlayerNameMarkers(row.name) }
+    val milestone = remember(row.runs, row.balls, row.isNotOut, row.dismissalText) {
+        resolveBattingMilestone(row.runs, row.balls, row.isNotOut, row.dismissalText)
+    }
+
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -1086,16 +1105,22 @@ private fun BattingTableRow(
                 horizontalArrangement = Arrangement.spacedBy(5.dp)
             ) {
                 Text(
-                    text = row.name,
+                    text = parsed.cleanName,
                     style = MaterialTheme.typography.bodySmall.copy(
                         fontWeight = FontWeight.SemiBold,
                         fontSize = 13.sp
                     ),
-                    color = if (row.isNotOut) LiveEmerald else TextPrimary,
+                    color = if (row.isNotOut) cardTheme.accent else cardTheme.primaryText,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false)
                 )
+                parsed.leadership?.let { role ->
+                    LeadershipBadge(role = role)
+                }
+                milestone?.let { badge ->
+                    BattingMilestoneIcon(badge = badge, size = 15.dp)
+                }
                 when (activeRole) {
                     ActiveBatterRole.ON_STRIKE -> OnStrikeBatterIcon(size = 17.dp)
                     ActiveBatterRole.NON_STRIKER -> NonStrikerBatterIcon(size = 17.dp)
@@ -1105,7 +1130,7 @@ private fun BattingTableRow(
             Text(
                 text = row.dismissalText,
                 style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
-                color = TextMuted,
+                color = cardTheme.secondaryText,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
@@ -1123,8 +1148,12 @@ private fun BowlingTableRow(
     row: BowlingRow,
     skill: BowlerSkill,
     isCurrentBowler: Boolean,
+    isPurpleCap: Boolean = false,
     onClick: () -> Unit
 ) {
+    val cardTheme = com.cricketlivescore.ui.theme.LocalCardTheme.current
+    val parsed = remember(row.name) { parsePlayerNameMarkers(row.name) }
+
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -1138,16 +1167,22 @@ private fun BowlingTableRow(
             horizontalArrangement = Arrangement.spacedBy(5.dp)
         ) {
             Text(
-                text = row.name,
+                text = parsed.cleanName,
                 style = MaterialTheme.typography.bodySmall.copy(
-                    fontWeight = if (isCurrentBowler) FontWeight.Bold else FontWeight.SemiBold,
+                    fontWeight = if (isCurrentBowler || isPurpleCap) FontWeight.Bold else FontWeight.SemiBold,
                     fontSize = 13.sp
                 ),
-                color = TextPrimary,
+                color = cardTheme.primaryText,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f, fill = false)
             )
+            parsed.leadership?.let { role ->
+                LeadershipBadge(role = role)
+            }
+            if (isPurpleCap) {
+                PurpleCapIcon(size = 15.dp)
+            }
             BowlerSkillIcon(skill = skill, size = 15.dp)
             if (isCurrentBowler) {
                 CurrentBowlerBallIcon(size = 12.dp)
@@ -1160,7 +1195,7 @@ private fun BowlingTableRow(
             row.wickets.toString(),
             widthDp = 28,
             bold = row.wickets > 0,
-            highlight = row.wickets >= 3
+            highlight = isPurpleCap || row.wickets >= 3
         )
         StatCell(String.format(Locale.US, "%.1f", row.economy), widthDp = 44)
     }

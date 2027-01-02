@@ -36,6 +36,8 @@ interface LocalCricketCache {
     fun saveStaticMatchInfo(info: com.cricketlivescore.data.model.MatchStaticInfo) = Unit
     fun loadStaticMatchInfo(matchId: String): com.cricketlivescore.data.model.MatchStaticInfo? = null
     fun loadAllStaticMatchInfo(): Map<String, com.cricketlivescore.data.model.MatchStaticInfo> = emptyMap()
+    fun saveMatchSquad(squad: com.cricketlivescore.data.model.MatchSquad) = Unit
+    fun loadMatchSquad(matchId: String): com.cricketlivescore.data.model.MatchSquad? = null
 }
 
 object NoOpLocalCricketCache : LocalCricketCache {
@@ -231,6 +233,73 @@ class SharedPrefsLocalCricketCache(
             matchReferee = optString("matchReferee").takeIf { it.isNotBlank() && it != "null" },
             tossSummary = optString("tossSummary").takeIf { it.isNotBlank() && it != "null" }
         )
+    }
+
+    override fun saveMatchSquad(squad: com.cricketlivescore.data.model.MatchSquad) {
+        runCatching {
+            val teamsArr = JSONArray()
+            squad.teams.forEach { team ->
+                val playersArr = JSONArray()
+                team.players.forEach { p ->
+                    playersArr.put(JSONObject().apply {
+                        put("id", p.id)
+                        put("name", p.name)
+                        put("role", p.role)
+                        put("bat", p.battingStyle)
+                        put("bowl", p.bowlingStyle)
+                    })
+                }
+                teamsArr.put(JSONObject().apply {
+                    put("teamName", team.teamName)
+                    put("shortName", team.shortName)
+                    put("players", playersArr)
+                })
+            }
+            val obj = JSONObject().apply {
+                put("matchId", squad.matchId)
+                put("teams", teamsArr)
+            }
+            prefs.edit().putString("squad_${squad.matchId}", obj.toString()).apply()
+        }
+    }
+
+    override fun loadMatchSquad(matchId: String): com.cricketlivescore.data.model.MatchSquad? {
+        return runCatching {
+            val raw = prefs.getString("squad_$matchId", null) ?: return null
+            val obj = JSONObject(raw)
+            val tArr = obj.optJSONArray("teams") ?: JSONArray()
+            val teams = buildList {
+                for (i in 0 until tArr.length()) {
+                    val tObj = tArr.optJSONObject(i) ?: continue
+                    val pArr = tObj.optJSONArray("players") ?: JSONArray()
+                    val players = buildList {
+                        for (j in 0 until pArr.length()) {
+                            val pObj = pArr.optJSONObject(j) ?: continue
+                            add(
+                                com.cricketlivescore.data.model.SquadPlayer(
+                                    id = pObj.optString("id"),
+                                    name = pObj.optString("name"),
+                                    role = pObj.optString("role"),
+                                    battingStyle = pObj.optString("bat"),
+                                    bowlingStyle = pObj.optString("bowl")
+                                )
+                            )
+                        }
+                    }
+                    add(
+                        com.cricketlivescore.data.model.TeamSquad(
+                            teamName = tObj.optString("teamName"),
+                            shortName = tObj.optString("shortName"),
+                            players = players
+                        )
+                    )
+                }
+            }
+            com.cricketlivescore.data.model.MatchSquad(
+                matchId = obj.optString("matchId", matchId),
+                teams = teams
+            )
+        }.getOrNull()
     }
 
     override fun saveCommentary(matchId: String, commentary: MatchCommentary, storedAtMillis: Long) {

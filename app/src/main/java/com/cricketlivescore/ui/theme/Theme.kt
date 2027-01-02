@@ -28,9 +28,34 @@ private val OledDarkColorScheme = darkColorScheme(
 )
 
 @Composable
-fun CricketLiveScoreTheme(content: @Composable () -> Unit) {
+fun CricketLiveScoreTheme(
+    cardTheme: OledCardTheme = OledCardTheme.OBSIDIAN_EMERALD,
+    content: @Composable () -> Unit
+) {
+    val scheme = darkColorScheme(
+        primary = cardTheme.accent,
+        onPrimary = OledBackground,
+        primaryContainer = cardTheme.accentContainer,
+        onPrimaryContainer = cardTheme.accent,
+        secondary = FormatBlue,
+        onSecondary = OledBackground,
+        secondaryContainer = cardTheme.surfaceHigh,
+        onSecondaryContainer = cardTheme.primaryText,
+        background = OledBackground,
+        onBackground = cardTheme.primaryText,
+        surface = cardTheme.background,
+        onSurface = cardTheme.primaryText,
+        surfaceVariant = cardTheme.surfaceHigh,
+        onSurfaceVariant = cardTheme.secondaryText,
+        outline = cardTheme.subtleBorder,
+        outlineVariant = cardTheme.accent.copy(alpha = 0.45f),
+        error = ErrorCoral,
+        onError = OledBackground,
+        errorContainer = ErrorCoralContainer,
+        onErrorContainer = ErrorCoral
+    )
     MaterialTheme(
-        colorScheme = OledDarkColorScheme,
+        colorScheme = scheme,
         typography = CricketTypography,
         content = content
     )

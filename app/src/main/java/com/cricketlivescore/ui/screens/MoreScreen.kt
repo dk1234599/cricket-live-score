@@ -38,6 +38,10 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -76,6 +80,8 @@ fun MoreScreen(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    val cardTheme = uiState.selectedCardTheme
+    var showLegendsSheet by remember { mutableStateOf(false) }
     val isBusy = uiState.isInitialLoading || uiState.isRefreshing
     val hasApiKey = BuildConfig.CRICKET_API_KEY.isNotBlank()
 
@@ -98,8 +104,8 @@ fun MoreScreen(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(18.dp))
-                .background(SurfaceElevated)
-                .border(1.dp, BorderSubtle, RoundedCornerShape(18.dp))
+                .background(cardTheme.background)
+                .border(1.dp, cardTheme.subtleBorder, RoundedCornerShape(18.dp))
                 .padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
@@ -488,7 +494,7 @@ fun MoreScreen(
                 MatchShareFormatter.shareText(
                     context = context,
                     text = MatchShareFormatter.formatAppShareText(),
-                    chooserTitle = "Share Crickey Live"
+                    chooserTitle = "Share Cricket Live"
                 )
             }
         )
@@ -505,39 +511,79 @@ fun MoreScreen(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(18.dp))
-                .background(SurfaceElevated)
-                .border(1.dp, BorderSubtle, RoundedCornerShape(18.dp))
+                .background(cardTheme.background)
+                .border(1.dp, cardTheme.subtleBorder, RoundedCornerShape(18.dp))
                 .padding(horizontal = 16.dp, vertical = 6.dp)
         ) {
             MoreInfoRow(
                 icon = Icons.Rounded.Info,
                 title = "App",
-                value = "Crickey Live (by ${AppAttribution.TAG})"
+                value = "Cricket Live (by ${AppAttribution.TAG})"
             )
-            HorizontalDivider(color = BorderSubtle, thickness = 0.75.dp)
+            HorizontalDivider(color = cardTheme.subtleBorder, thickness = 0.75.dp)
             MoreInfoRow(
                 icon = Icons.Rounded.DarkMode,
                 title = "Theme",
-                value = "OLED Dark (#0B0D10)"
+                value = "OLED • ${cardTheme.label}"
             )
-            HorizontalDivider(color = BorderSubtle, thickness = 0.75.dp)
+            HorizontalDivider(color = cardTheme.subtleBorder, thickness = 0.75.dp)
             MoreInfoRow(
                 icon = Icons.Rounded.Shield,
                 title = "Privacy",
                 value = "Zero ads • Zero analytics • Optional Overlay for Pin"
             )
-            HorizontalDivider(color = BorderSubtle, thickness = 0.75.dp)
+            HorizontalDivider(color = cardTheme.subtleBorder, thickness = 0.75.dp)
             MoreInfoRow(
                 icon = Icons.Rounded.Key,
                 title = "Data Sources",
-                value = "CricAPI v1 • Google News & ESPNcricinfo RSS"
+                value = "CricAPI v1 • Google News, ESPNcricinfo & BBC Sport RSS"
             )
-            HorizontalDivider(color = BorderSubtle, thickness = 0.75.dp)
+            HorizontalDivider(color = cardTheme.subtleBorder, thickness = 0.75.dp)
             MoreInfoRow(
                 icon = Icons.Rounded.Info,
                 title = "Version",
                 value = "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}) • ${AppAttribution.TAG}"
             )
+        }
+
+        // Legends / Icon Guide button
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(18.dp))
+                .background(cardTheme.background)
+                .border(1.dp, cardTheme.accent.copy(alpha = 0.45f), RoundedCornerShape(18.dp))
+                .clickable { showLegendsSheet = true }
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(34.dp)
+                    .clip(CircleShape)
+                    .background(cardTheme.accentContainer),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Info,
+                    contentDescription = null,
+                    tint = cardTheme.accent,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "Legends / Icon Guide",
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                    color = cardTheme.primaryText
+                )
+                Text(
+                    text = "Caps, ducks, C/VC, skills, formats & match-break badges",
+                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.5.sp),
+                    color = cardTheme.secondaryText
+                )
+            }
         }
 
         Spacer(modifier = Modifier.height(6.dp))
@@ -567,6 +613,12 @@ fun MoreScreen(
             )
         }
     }
+
+    if (showLegendsSheet) {
+        com.cricketlivescore.ui.components.LegendsSheet(
+            onDismiss = { showLegendsSheet = false }
+        )
+    }
 }
 
 @Composable
@@ -595,7 +647,7 @@ private fun ShareAppCardButton(onClick: () -> Unit) {
                 color = TextPrimary
             )
             Text(
-                text = "Send Crickey Live to friends (${AppAttribution.HANDLE})",
+                text = "Send Cricket Live to friends (${AppAttribution.HANDLE})",
                 style = MaterialTheme.typography.bodySmall,
                 color = TextSecondary
             )

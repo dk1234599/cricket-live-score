@@ -250,12 +250,13 @@ fun ReactionsScreen(
 
 @Composable
 private fun PlatformShortcutsCard(onOpenUrl: (String) -> Unit) {
+    val cardTheme = com.cricketlivescore.ui.theme.LocalCardTheme.current
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(16.dp))
-            .background(SurfaceElevated)
-            .border(1.dp, BorderSubtle, RoundedCornerShape(16.dp))
+            .background(cardTheme.background)
+            .border(1.dp, cardTheme.subtleBorder, RoundedCornerShape(16.dp))
             .padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
@@ -306,13 +307,14 @@ private fun ReactionCard(
     nowMillis: Long,
     onClick: () -> Unit
 ) {
+    val cardTheme = com.cricketlivescore.ui.theme.LocalCardTheme.current
     val visual = platformVisual(item.platform)
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(18.dp))
-            .background(SurfaceElevated)
-            .border(1.dp, BorderSubtle, RoundedCornerShape(18.dp))
+            .background(cardTheme.background)
+            .border(1.dp, cardTheme.subtleBorder, RoundedCornerShape(18.dp))
             .clickable(onClick = onClick)
             .padding(horizontal = 15.dp, vertical = 14.dp)
     ) {

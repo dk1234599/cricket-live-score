@@ -303,6 +303,84 @@ class CricketApiClient(
     }
 
     /**
+     * Fetches playing squads from `/v1/match_squad?apikey={KEY}&id={MATCH_ID}`.
+     * Callers cache the result permanently per match ID to conserve API quota.
+     */
+    suspend fun fetchMatchSquad(matchId: String): ApiResult<com.cricketlivescore.data.model.MatchSquad> {
+        if (matchId.isBlank()) {
+            return ApiResult.Error(ApiError.ApiFailure("Invalid match ID."))
+        }
+        return executeWithKeyFailover { activeKey, activeSource ->
+            withContext(Dispatchers.IO) {
+                val url = baseUrl.newBuilder()
+                    .addPathSegments("v1/match_squad")
+                    .addQueryParameter("apikey", activeKey)
+                    .addQueryParameter("id", matchId.trim())
+                    .build()
+
+                val request = Request.Builder()
+                    .url(url)
+                    .get()
+                    .header("Accept", "application/json")
+                    .build()
+
+                try {
+                    httpClient.newCall(request).execute().use { response ->
+                        val body = response.body?.string().orEmpty()
+                        val httpError = checkHttpFailure(response.code, response.isSuccessful, body)
+                        if (httpError != null) return@withContext ApiResult.Error(httpError)
+
+                        val parsed = try {
+                            json.decodeFromString<com.cricketlivescore.data.model.MatchSquadResponse>(body)
+                        } catch (_: SerializationException) {
+                            return@withContext ApiResult.Error(
+                                ApiError.ParseError("Unable to parse match squad response.")
+                            )
+                        }
+
+                        val quota = parsed.info?.toQuota()
+                        if (!parsed.status.equals("success", ignoreCase = true)) {
+                            return@withContext ApiResult.Error(
+                                buildStatusError(parsed.status, parsed.reason, quota)
+                            )
+                        }
+                        if (quota?.isExhausted == true) {
+                            apiKeyManager.markExhausted(activeSource)
+                        }
+
+                        val teams = parsed.data.orEmpty().map { dto ->
+                            com.cricketlivescore.data.model.TeamSquad(
+                                teamName = dto.teamName.trim(),
+                                shortName = dto.shortname?.trim().orEmpty(),
+                                players = dto.players.mapNotNull { p ->
+                                    if (p.name.isBlank()) null
+                                    else com.cricketlivescore.data.model.SquadPlayer(
+                                        id = p.id,
+                                        name = p.name.trim(),
+                                        role = p.role?.trim().orEmpty(),
+                                        battingStyle = p.battingStyle?.trim().orEmpty(),
+                                        bowlingStyle = p.bowlingStyle?.trim().orEmpty()
+                                    )
+                                }
+                            )
+                        }
+                        ApiResult.Success(
+                            com.cricketlivescore.data.model.MatchSquad(
+                                matchId = matchId.trim(),
+                                teams = teams
+                            )
+                        )
+                    }
+                } catch (_: IOException) {
+                    ApiResult.Error(
+                        ApiError.NetworkError("Unable to load match squad. Check your internet connection.")
+                    )
+                }
+            }
+        }
+    }
+
+    /**
      * Fetches ball-by-ball commentary from `/v1/match_bbb?apikey={KEY}&id={MATCH_ID}`.
      */
     suspend fun fetchMatchCommentary(matchId: String): ApiResult<MatchCommentary> {

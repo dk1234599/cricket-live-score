@@ -26,43 +26,43 @@ enum class OledCardTheme(
         id = "obsidian_emerald",
         label = "Obsidian Emerald",
         shortLabel = "Emerald",
-        subtitle = "Refined dark • #0A0F0D / #10B981",
-        background = Color(0xFF0A0F0D),
+        subtitle = "Tinted dark green • #0F1A16 / #10B981",
+        background = Color(0xFF0F1A16),
         accent = Color(0xFF10B981),
         primaryText = Color(0xFFE6F0EC),
         secondaryText = Color(0xFF8FA89B),
-        surfaceHigh = Color(0xFF121C18),
-        footerBg = Color(0xFF070C0A),
-        accentContainer = Color(0xFF0D281F),
-        subtleBorder = Color(0xFF1B332A)
+        surfaceHigh = Color(0xFF162620),
+        footerBg = Color(0xFF0B1310),
+        accentContainer = Color(0xFF0E2E22),
+        subtleBorder = Color(0xFF214235)
     ),
     WARM_ESPRESSO(
         id = "warm_espresso",
         label = "Warm Espresso",
         shortLabel = "Espresso",
-        subtitle = "Brown & ivory • #120E0B / #C88A55",
-        background = Color(0xFF120E0B),
+        subtitle = "Brown & ivory • #211610 / #C88A55",
+        background = Color(0xFF211610),
         accent = Color(0xFFC88A55),
         primaryText = Color(0xFFF5EFE6),
-        secondaryText = Color(0xFFB59E88),
-        surfaceHigh = Color(0xFF1F1712),
-        footerBg = Color(0xFF0D0A07),
-        accentContainer = Color(0xFF2B1D13),
-        subtleBorder = Color(0xFF3A281A)
+        secondaryText = Color(0xFFC4AD95),
+        surfaceHigh = Color(0xFF2E1F17),
+        footerBg = Color(0xFF170F0A),
+        accentContainer = Color(0xFF3A2517),
+        subtleBorder = Color(0xFF4D3423)
     ),
     MIDNIGHT_AMBER(
         id = "midnight_amber",
         label = "Midnight Amber",
         shortLabel = "Amber",
-        subtitle = "Gold & charcoal • #0D0D10 / #D97706",
-        background = Color(0xFF0D0D10),
+        subtitle = "Gold & charcoal • #1B160E / #D97706",
+        background = Color(0xFF1B160E),
         accent = Color(0xFFD97706),
         primaryText = Color(0xFFFAF3E0),
-        secondaryText = Color(0xFF9CA3AF),
-        surfaceHigh = Color(0xFF17171D),
-        footerBg = Color(0xFF09090C),
-        accentContainer = Color(0xFF2C1E0B),
-        subtleBorder = Color(0xFF3B2A14)
+        secondaryText = Color(0xFFB5A894),
+        surfaceHigh = Color(0xFF282014),
+        footerBg = Color(0xFF130F09),
+        accentContainer = Color(0xFF36240B),
+        subtleBorder = Color(0xFF4A3617)
     );
 
     fun next(): OledCardTheme {
