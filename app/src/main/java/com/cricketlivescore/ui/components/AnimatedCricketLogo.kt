@@ -54,19 +54,35 @@ fun AnimatedCricketLogo(
     if (hasPlayedIntro) {
         Box(
             modifier = modifier
-                .height(28.dp),
+                .height(36.dp),
             contentAlignment = Alignment.CenterStart
         ) {
-            Text(
-                text = "Cricket Live",
-                style = MaterialTheme.typography.headlineSmall.copy(
-                    fontSize = 21.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = (-0.4).sp
-                ),
-                color = TextPrimary,
-                maxLines = 1
-            )
+            androidx.compose.foundation.layout.Column(
+                verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy((-3).dp)
+            ) {
+                Text(
+                    text = "Crickey Live",
+                    style = MaterialTheme.typography.headlineSmall.copy(
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = (-0.4).sp,
+                        lineHeight = 22.sp
+                    ),
+                    color = TextPrimary,
+                    maxLines = 1
+                )
+                Text(
+                    text = "by DK",
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontSize = 9.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        letterSpacing = 0.6.sp,
+                        lineHeight = 10.sp
+                    ),
+                    color = LiveEmerald.copy(alpha = 0.85f),
+                    maxLines = 1
+                )
+            }
         }
         return
     }
@@ -111,23 +127,39 @@ fun AnimatedCricketLogo(
     Box(
         modifier = modifier
             .width(176.dp)
-            .height(28.dp),
+            .height(36.dp),
         contentAlignment = Alignment.CenterStart
     ) {
-        Text(
-            text = "Cricket Live",
-            style = MaterialTheme.typography.headlineSmall.copy(
-                fontSize = 21.sp,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = (-0.4).sp
-            ),
-            color = TextPrimary,
-            maxLines = 1,
+        androidx.compose.foundation.layout.Column(
+            verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy((-3).dp),
             modifier = Modifier.graphicsLayer {
                 alpha = titleAlpha
                 translationX = titleShiftX
             }
-        )
+        ) {
+            Text(
+                text = "Crickey Live",
+                style = MaterialTheme.typography.headlineSmall.copy(
+                    fontSize = 20.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = (-0.4).sp,
+                    lineHeight = 22.sp
+                ),
+                color = TextPrimary,
+                maxLines = 1
+            )
+            Text(
+                text = "by DK",
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontSize = 9.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    letterSpacing = 0.6.sp,
+                    lineHeight = 10.sp
+                ),
+                color = LiveEmerald.copy(alpha = 0.85f),
+                maxLines = 1
+            )
+        }
 
         Canvas(
             modifier = Modifier

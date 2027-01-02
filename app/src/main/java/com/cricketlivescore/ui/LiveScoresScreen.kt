@@ -129,7 +129,7 @@ fun LiveScoresScreen(
                         } else {
                             Text(
                                 text = when (uiState.activeMainTab) {
-                                    MainTab.HOME -> "Cricket Live"
+                                    MainTab.HOME -> "Crickey Live"
                                     MainTab.MATCHES -> "Matches"
                                     MainTab.REACTIONS -> "Reactions"
                                     MainTab.NEWS -> "News"

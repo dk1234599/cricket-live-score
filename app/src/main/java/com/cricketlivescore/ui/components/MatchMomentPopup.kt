@@ -61,7 +61,7 @@ fun MatchMomentPopup(
     event: MatchMomentEvent?,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
-    autoDismissMillis: Long = 2800L
+    autoDismissMillis: Long = 2500L
 ) {
     var visible by remember(event?.eventId) { mutableStateOf(event != null) }
 
@@ -77,12 +77,12 @@ fun MatchMomentPopup(
 
     AnimatedVisibility(
         visible = visible && event != null,
-        enter = fadeIn(tween(240)) +
-            scaleIn(initialScale = 0.85f, animationSpec = tween(260)) +
+        enter = fadeIn(tween(220)) +
+            scaleIn(initialScale = 0.72f, animationSpec = tween(260)) +
             slideInVertically(initialOffsetY = { -it / 2 }, animationSpec = tween(260)),
-        exit = fadeOut(tween(240)) +
-            scaleOut(targetScale = 0.92f, animationSpec = tween(220)) +
-            slideOutVertically(targetOffsetY = { -it / 2 }, animationSpec = tween(220)),
+        exit = fadeOut(tween(220)) +
+            scaleOut(targetScale = 0.90f, animationSpec = tween(200)) +
+            slideOutVertically(targetOffsetY = { -it / 2 }, animationSpec = tween(200)),
         modifier = modifier
     ) {
         if (event != null) {
@@ -96,6 +96,16 @@ fun MatchMomentPopup(
                     Color(0xFF2EE59D),
                     Color(0xFF0C3325),
                     Color(0xFF1A2A10)
+                )
+                MatchMomentKind.BOUNDARY_FOUR -> Triple(
+                    Color(0xFF22D3EE),
+                    Color(0xFF072B36),
+                    Color(0xFF0A2E25)
+                )
+                MatchMomentKind.BOUNDARY_SIX -> Triple(
+                    Color(0xFFFDE047),
+                    Color(0xFF332607),
+                    Color(0xFF0A3324)
                 )
                 MatchMomentKind.WICKET_CAUGHT -> Triple(
                     Color(0xFFFB7185),
@@ -115,17 +125,17 @@ fun MatchMomentPopup(
 
             Row(
                 modifier = Modifier
-                    .shadow(8.dp, RoundedCornerShape(999.dp))
+                    .shadow(10.dp, RoundedCornerShape(999.dp))
                     .clip(RoundedCornerShape(999.dp))
                     .background(Brush.horizontalGradient(listOf(bgStart, bgEnd)))
-                    .border(1.2.dp, accent.copy(alpha = 0.85f), RoundedCornerShape(999.dp))
+                    .border(1.3.dp, accent.copy(alpha = 0.90f), RoundedCornerShape(999.dp))
                     .clickable {
                         visible = false
                         onDismiss()
                     }
-                    .padding(horizontal = 12.dp, vertical = 7.dp),
+                    .padding(horizontal = 14.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(9.dp)
             ) {
                 MomentAnimatedIcon(kind = event.kind, accent = accent)
                 Column(modifier = Modifier.weight(1f, fill = false)) {
@@ -133,8 +143,8 @@ fun MatchMomentPopup(
                         text = event.title,
                         style = MaterialTheme.typography.labelMedium.copy(
                             fontWeight = FontWeight.ExtraBold,
-                            fontSize = 12.sp,
-                            letterSpacing = 0.2.sp
+                            fontSize = if (event.kind == MatchMomentKind.BOUNDARY_FOUR || event.kind == MatchMomentKind.BOUNDARY_SIX) 13.sp else 12.sp,
+                            letterSpacing = 0.3.sp
                         ),
                         color = accent,
                         maxLines = 1
@@ -163,26 +173,88 @@ private fun MomentAnimatedIcon(
     val t by transition.animateFloat(
         initialValue = 0f,
         targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(900, easing = LinearEasing), RepeatMode.Reverse),
+        animationSpec = infiniteRepeatable(tween(820, easing = LinearEasing), RepeatMode.Reverse),
         label = "moment_phase"
     )
+
+    if (kind == MatchMomentKind.BOUNDARY_FOUR || kind == MatchMomentKind.BOUNDARY_SIX) {
+        val label = if (kind == MatchMomentKind.BOUNDARY_FOUR) "4" else "6"
+        androidx.compose.foundation.layout.Box(
+            modifier = Modifier.size(30.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Canvas(modifier = Modifier.size(30.dp)) {
+                val cx = size.width / 2f
+                val cy = size.height / 2f
+                val maxR = size.width / 2f
+                if (kind == MatchMomentKind.BOUNDARY_FOUR) {
+                    // Glowing emerald/cyan ripple burst behind "4"
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            colors = listOf(Color(0xFF10B981).copy(alpha = 0.65f), Color(0xFF22D3EE).copy(alpha = 0.25f), Color.Transparent),
+                            center = Offset(cx, cy),
+                            radius = maxR * (0.80f + t * 0.25f)
+                        ),
+                        radius = maxR * (0.80f + t * 0.25f),
+                        center = Offset(cx, cy)
+                    )
+                    drawCircle(
+                        color = accent.copy(alpha = (1f - t * 0.55f).coerceIn(0.25f, 1f)),
+                        radius = maxR * (0.62f + t * 0.30f),
+                        center = Offset(cx, cy),
+                        style = Stroke(width = 1.6f)
+                    )
+                } else {
+                    // Celebratory radial flare & sparkle particles behind "6"
+                    val sparkAngles = listOf(0f, 45f, 90f, 135f, 180f, 225f, 270f, 315f)
+                    sparkAngles.forEachIndexed { idx, deg ->
+                        val rad = deg * kotlin.math.PI / 180.0
+                        val dist = maxR * (0.58f + t * 0.38f + if (idx % 2 == 0) 0.04f else -0.04f)
+                        val px = cx + (kotlin.math.cos(rad) * dist).toFloat()
+                        val py = cy + (kotlin.math.sin(rad) * dist).toFloat()
+                        val col = when (idx % 3) {
+                            0 -> Color(0xFFFDE047)
+                            1 -> Color(0xFF2EE59D)
+                            else -> Color(0xFFFF7E5F)
+                        }
+                        drawCircle(
+                            color = col.copy(alpha = (1f - t * 0.35f).coerceIn(0.3f, 1f)),
+                            radius = if (idx % 2 == 0) 2.4f else 1.8f,
+                            center = Offset(px, py)
+                        )
+                    }
+                    drawCircle(
+                        color = Color(0xFF2EE59D).copy(alpha = 0.28f),
+                        radius = maxR * 0.66f,
+                        center = Offset(cx, cy)
+                    )
+                }
+            }
+            Text(
+                text = label,
+                style = MaterialTheme.typography.titleMedium.copy(
+                    fontWeight = FontWeight.Black,
+                    fontSize = 18.sp
+                ),
+                color = if (kind == MatchMomentKind.BOUNDARY_FOUR) Color(0xFFECFEFF) else Color(0xFFFEF9C3)
+            )
+        }
+        return
+    }
 
     Canvas(modifier = Modifier.size(26.dp)) {
         val w = size.width
         val h = size.height
         when (kind) {
             MatchMomentKind.HALF_CENTURY -> {
-                // Raised cricket bat gently waving
                 val angle = -24f + t * 22f
                 rotate(degrees = angle, pivot = Offset(w * 0.5f, h * 0.88f)) {
-                    // Handle
                     drawRoundRect(
                         color = Color(0xFF1F2937),
                         topLeft = Offset(w * 0.45f, h * 0.08f),
                         size = Size(w * 0.10f, h * 0.28f),
                         cornerRadius = CornerRadius(2f, 2f)
                     )
-                    // Blade
                     drawRoundRect(
                         color = accent,
                         topLeft = Offset(w * 0.34f, h * 0.34f),
@@ -199,9 +271,7 @@ private fun MomentAnimatedIcon(
             }
 
             MatchMomentKind.CENTURY -> {
-                // Helmet + raised bat celebration bounce
                 val bounce = -t * h * 0.09f
-                // Raised bat on right
                 rotate(degrees = -16f + t * 14f, pivot = Offset(w * 0.78f, h * 0.86f)) {
                     drawRoundRect(
                         color = Color(0xFFFBBF24),
@@ -217,13 +287,11 @@ private fun MomentAnimatedIcon(
                         cap = StrokeCap.Round
                     )
                 }
-                // Helmet on left
                 drawCircle(
                     color = accent,
                     radius = w * 0.27f,
                     center = Offset(w * 0.36f, h * 0.52f + bounce)
                 )
-                // Visor grille
                 drawArc(
                     color = Color(0xFF0F172A),
                     startAngle = -15f,
@@ -242,32 +310,52 @@ private fun MomentAnimatedIcon(
             }
 
             MatchMomentKind.WICKET_CAUGHT -> {
-                // Keeping gloves closing around a cricket ball
-                val spread = (1f - t) * w * 0.11f
-                drawRoundRect(
-                    color = Color(0xFFF1F5F9),
-                    topLeft = Offset(w * 0.08f + spread * 0.4f, h * 0.30f),
-                    size = Size(w * 0.30f, h * 0.52f),
-                    cornerRadius = CornerRadius(8f, 8f)
-                )
-                drawRoundRect(
-                    color = Color(0xFFF1F5F9),
-                    topLeft = Offset(w * 0.62f - spread * 0.4f, h * 0.30f),
-                    size = Size(w * 0.30f, h * 0.52f),
-                    cornerRadius = CornerRadius(8f, 8f)
-                )
+                // Bare open cupped hands (palm + fingers) catching the cricket ball
+                val skinTone = Color(0xFFFDBA74)
+                val close = t * w * 0.05f
+                val ballY = h * (0.28f + t * 0.14f)
+
+                // Left cupped bare hand (palm + 3 curved fingers)
+                val leftHand = Path().apply {
+                    moveTo(w * 0.14f + close, h * 0.42f)
+                    quadraticTo(w * 0.12f + close, h * 0.72f, w * 0.44f + close, h * 0.78f)
+                    lineTo(w * 0.44f + close, h * 0.66f)
+                    quadraticTo(w * 0.26f + close, h * 0.62f, w * 0.24f + close, h * 0.42f)
+                    close()
+                }
+                drawPath(leftHand, color = skinTone)
+                // Left fingers tips
+                drawLine(skinTone, Offset(w * 0.15f + close, h * 0.42f), Offset(w * 0.11f + close, h * 0.28f), 2.2f, StrokeCap.Round)
+                drawLine(skinTone, Offset(w * 0.22f + close, h * 0.42f), Offset(w * 0.20f + close, h * 0.26f), 2.2f, StrokeCap.Round)
+
+                // Right cupped bare hand (palm + fingers mirrored)
+                val rightHand = Path().apply {
+                    moveTo(w * 0.86f - close, h * 0.42f)
+                    quadraticTo(w * 0.88f - close, h * 0.72f, w * 0.56f - close, h * 0.78f)
+                    lineTo(w * 0.56f - close, h * 0.66f)
+                    quadraticTo(w * 0.74f - close, h * 0.62f, w * 0.76f - close, h * 0.42f)
+                    close()
+                }
+                drawPath(rightHand, color = skinTone)
+                drawLine(skinTone, Offset(w * 0.85f - close, h * 0.42f), Offset(w * 0.89f - close, h * 0.28f), 2.2f, StrokeCap.Round)
+                drawLine(skinTone, Offset(w * 0.78f - close, h * 0.42f), Offset(w * 0.80f - close, h * 0.26f), 2.2f, StrokeCap.Round)
+
+                // Cricket ball dropping cleanly into the open bare hands
                 drawCircle(
                     color = accent,
-                    radius = w * 0.18f,
-                    center = Offset(w * 0.50f, h * 0.40f + t * h * 0.08f)
+                    radius = w * 0.17f,
+                    center = Offset(w * 0.50f, ballY)
                 )
                 drawLine(
                     color = Color.White,
-                    start = Offset(w * 0.38f, h * 0.40f + t * h * 0.08f),
-                    end = Offset(w * 0.62f, h * 0.40f + t * h * 0.08f),
+                    start = Offset(w * 0.37f, ballY),
+                    end = Offset(w * 0.63f, ballY),
                     strokeWidth = 1.4f
                 )
             }
+
+            MatchMomentKind.BOUNDARY_FOUR,
+            MatchMomentKind.BOUNDARY_SIX -> Unit
 
             MatchMomentKind.WICKET_BOWLED,
             MatchMomentKind.WICKET_RUN_OUT,

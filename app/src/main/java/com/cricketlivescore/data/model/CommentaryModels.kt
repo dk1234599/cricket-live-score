@@ -275,6 +275,8 @@ private fun JsonElement?.boolOrNullSafe(): Boolean? =
 enum class MatchMomentKind(val defaultTitle: String) {
     HALF_CENTURY("50! Half-Century"),
     CENTURY("100! Century"),
+    BOUNDARY_FOUR("FOUR! Boundary"),
+    BOUNDARY_SIX("SIX! Maximum"),
     WICKET_CAUGHT("OUT — Caught!"),
     WICKET_BOWLED("OUT — Bowled!"),
     WICKET_LBW("OUT — LBW!"),
@@ -401,6 +403,26 @@ fun detectMomentEventsFromCommentary(
                         eventId = "${matchId}_bbb_50_${ball.id}",
                         kind = MatchMomentKind.HALF_CENTURY,
                         title = MatchMomentKind.HALF_CENTURY.defaultTitle,
+                        subtitle = ball.batsman.ifBlank { ball.overLabel }
+                    )
+                )
+            }
+            ball.eventType == BallEventType.SIX -> {
+                events.add(
+                    MatchMomentEvent(
+                        eventId = "${matchId}_bbb_6_${ball.id}",
+                        kind = MatchMomentKind.BOUNDARY_SIX,
+                        title = "6! SIX!",
+                        subtitle = ball.batsman.ifBlank { ball.overLabel }
+                    )
+                )
+            }
+            ball.eventType == BallEventType.FOUR -> {
+                events.add(
+                    MatchMomentEvent(
+                        eventId = "${matchId}_bbb_4_${ball.id}",
+                        kind = MatchMomentKind.BOUNDARY_FOUR,
+                        title = "4! FOUR!",
                         subtitle = ball.batsman.ifBlank { ball.overLabel }
                     )
                 )

@@ -5,7 +5,9 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -17,14 +19,95 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.cricketlivescore.data.model.BattingRow
 import com.cricketlivescore.data.model.BowlingRow
-import com.cricketlivescore.ui.theme.LiveEmerald
 import java.util.Locale
+import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.cos
 import kotlin.math.floor
+import kotlin.math.sin
 
 enum class ActiveBatterRole {
     ON_STRIKE,
     NON_STRIKER
+}
+
+enum class BowlerSkill(val label: String) {
+    SPINNER("Spinner"),
+    PACER("Pacer"),
+    ALL_ROUNDER("All-Rounder")
+}
+
+private val KNOWN_ALL_ROUNDERS = setOf(
+    "hardik pandya", "ben stokes", "ravindra jadeja", "ravichandran ashwin", "axar patel",
+    "washington sundar", "cameron green", "mitchell marsh", "glenn maxwell", "shakib al hasan",
+    "sam curran", "chris woakes", "jason holder", "andre russell", "marcus stoinis",
+    "liam livingstone", "mitchell santner", "wanindu hasaranga", "rachin ravindra",
+    "shivam dube", "abhishek sharma", "nitish reddy", "shardul thakur", "moeen ali",
+    "mehidy hasan", "marco jansen", "aiden markram", "darryl mitchell", "daryl mitchell",
+    "sikandar raza", "azmatullah omarzai", "mohammad nabi", "glenn phillips", "jacob bethell",
+    "beau webster", "aaron hardie", "matthew short", "jack edwards", "ashton agar"
+)
+
+private val KNOWN_SPINNERS = setOf(
+    "kuldeep yadav", "nathan lyon", "adam zampa", "rashid khan", "keshav maharaj",
+    "sunil narine", "yuzvendra chahal", "varun chakravarthy", "ravi bishnoi", "ish sodhi",
+    "mujeeb ur rahman", "noor ahmad", "maheesh theekshana", "tabraiz shamsi", "adil rashid",
+    "jack leach", "shoaib bashir", "todd murphy", "matthew kuhnemann", "abrar ahmed",
+    "sajid khan", "noman ali", "taijul islam", "prabath jayasuriya", "gudakesh motie",
+    "akeal hosein", "adam hose", "tanveer sangha", "shreyanka patil", "deepti sharma",
+    "sophie ecclestone", "amelia kerr", "alana king", "ashleigh gardner", "radha yadav",
+    "nonkululeko mlaba", "sadia iqbal", "nashra sandhu"
+)
+
+private val KNOWN_PACERS = setOf(
+    "jasprit bumrah", "mitchell starc", "pat cummins", "josh hazlewood", "kagiso rabada",
+    "trent boult", "shaheen afridi", "mohammed shami", "mohammed siraj", "jofra archer",
+    "mark wood", "scott boland", "anrich nortje", "matt henry", "lockie ferguson",
+    "haris rauf", "naseem shah", "arshdeep singh", "taskin ahmed", "mustafizur rahman",
+    "alzarri joseph", "shamar joseph", "lungi ngidi", "gerald coetzee", "gus atkinson",
+    "brydon carse", "oliver stone", "reece topley", "khaleel ahmed", "mukesh kumar",
+    "prasidh krishna", "akash deep", "harshit rana", "jhye richardson", "nathan ellis",
+    "spencer johnson", "xavier bartlett", "sean abbott", "kyle jamieson", "tim southee",
+    "william o'rourke", "renuka singh", "megan schutt", "annabel sutherland", "lauren bell"
+)
+
+/**
+ * Resolves a bowler's skill icon (`SPINNER`, `PACER`, `ALL_ROUNDER`) from API role/bowling style
+ * when available, with smart batting-presence and known-player fallback matching.
+ */
+fun resolveBowlerSkill(
+    bowlerName: String,
+    battingRows: List<BattingRow> = emptyList(),
+    apiRoleOrStyle: String? = null
+): BowlerSkill {
+    val styleLower = apiRoleOrStyle?.trim()?.lowercase(Locale.US).orEmpty()
+    if (styleLower.isNotEmpty()) {
+        if (styleLower.contains("allrounder") || styleLower.contains("all-rounder") || styleLower.contains("all rounder")) {
+            return BowlerSkill.ALL_ROUNDER
+        }
+        val isSpinStyle = styleLower.contains("spin") || styleLower.contains("offbreak") ||
+            styleLower.contains("legbreak") || styleLower.contains("orthodox") ||
+            styleLower.contains("chinaman") || styleLower.contains("wrist") ||
+            styleLower.contains("googly")
+        val isPaceStyle = styleLower.contains("fast") || styleLower.contains("medium") ||
+            styleLower.contains("pace") || styleLower.contains("seam")
+        if (isSpinStyle) return BowlerSkill.SPINNER
+        if (isPaceStyle) return BowlerSkill.PACER
+    }
+
+    val cleanName = bowlerName.trim().lowercase(Locale.US)
+    if (KNOWN_ALL_ROUNDERS.any { namesLikelyMatch(cleanName, it) }) return BowlerSkill.ALL_ROUNDER
+    if (KNOWN_SPINNERS.any { namesLikelyMatch(cleanName, it) }) return BowlerSkill.SPINNER
+    if (KNOWN_PACERS.any { namesLikelyMatch(cleanName, it) }) return BowlerSkill.PACER
+
+    // Infer all-rounder if this bowler batted in the top 7 or scored 20+ runs in the same inning
+    val matchingBatIdx = battingRows.indexOfFirst { namesLikelyMatch(it.name, cleanName) }
+    if (matchingBatIdx >= 0) {
+        val row = battingRows[matchingBatIdx]
+        if (matchingBatIdx <= 6 || row.runs >= 20) return BowlerSkill.ALL_ROUNDER
+    }
+
+    return BowlerSkill.PACER
 }
 
 /**
@@ -91,150 +174,215 @@ private fun namesLikelyMatch(candidate: String, targetLower: String): Boolean {
 }
 
 /**
- * Crisp silhouette icon of an on-strike batter crouched in batting stance holding the bat ready.
+ * Simplified On-Strike Batter icon: small cricket bat + ball right next to the bat in vibrant Green.
  */
 @Composable
 fun OnStrikeBatterIcon(
     modifier: Modifier = Modifier,
     size: Dp = 17.dp,
-    tint: Color = LiveEmerald
+    tint: Color = Color(0xFF10B981)
 ) {
     Canvas(modifier = modifier.size(size)) {
         val w = this.size.width
         val h = this.size.height
-        val stroke = (w * 0.105f).coerceAtLeast(1.6f)
 
-        // Helmeted head leaning slightly forward
-        drawCircle(
-            color = tint,
-            radius = w * 0.13f,
-            center = Offset(w * 0.44f, h * 0.19f)
-        )
-        // Helmet visor peak
-        drawLine(
-            color = tint,
-            start = Offset(w * 0.50f, h * 0.19f),
-            end = Offset(w * 0.62f, h * 0.21f),
-            strokeWidth = stroke * 0.8f,
-            cap = StrokeCap.Round
-        )
-        // Angled torso in ready stance
-        drawLine(
-            color = tint,
-            start = Offset(w * 0.42f, h * 0.32f),
-            end = Offset(w * 0.36f, h * 0.60f),
-            strokeWidth = stroke * 1.15f,
-            cap = StrokeCap.Round
-        )
-        // Front & back legs planted at crease
-        val legs = Path().apply {
-            moveTo(w * 0.36f, h * 0.60f)
-            lineTo(w * 0.24f, h * 0.89f)
-            moveTo(w * 0.36f, h * 0.60f)
-            lineTo(w * 0.52f, h * 0.89f)
-        }
-        drawPath(
-            path = legs,
-            color = tint,
-            style = Stroke(width = stroke, cap = StrokeCap.Round, join = StrokeJoin.Round)
-        )
-        // Arms gripping bat handle forward
-        drawLine(
-            color = tint,
-            start = Offset(w * 0.42f, h * 0.38f),
-            end = Offset(w * 0.62f, h * 0.50f),
-            strokeWidth = stroke * 0.9f,
-            cap = StrokeCap.Round
-        )
-        // Cricket bat held ready diagonally down toward crease
-        rotate(degrees = 18f, pivot = Offset(w * 0.62f, h * 0.50f)) {
-            drawLine(
-                color = tint.copy(alpha = 0.95f),
-                start = Offset(w * 0.62f, h * 0.42f),
-                end = Offset(w * 0.62f, h * 0.54f),
-                strokeWidth = stroke * 0.7f,
-                cap = StrokeCap.Round
-            )
+        // Angled cricket bat (handle + blade)
+        rotate(degrees = 26f, pivot = Offset(w * 0.40f, h * 0.56f)) {
             drawLine(
                 color = tint,
-                start = Offset(w * 0.62f, h * 0.54f),
-                end = Offset(w * 0.62f, h * 0.92f),
-                strokeWidth = stroke * 1.75f,
+                start = Offset(w * 0.40f, h * 0.10f),
+                end = Offset(w * 0.40f, h * 0.36f),
+                strokeWidth = (w * 0.11f).coerceAtLeast(1.4f),
                 cap = StrokeCap.Round
+            )
+            drawRoundRect(
+                color = tint,
+                topLeft = Offset(w * 0.28f, h * 0.34f),
+                size = Size(w * 0.24f, h * 0.54f),
+                cornerRadius = CornerRadius(w * 0.07f, w * 0.07f)
+            )
+        }
+        // Vibrant green cricket ball right next to the bat
+        val ballCenter = Offset(w * 0.75f, h * 0.68f)
+        val ballRadius = w * 0.19f
+        drawCircle(
+            color = Color(0xFF22C55E),
+            radius = ballRadius,
+            center = ballCenter
+        )
+        drawLine(
+            color = Color(0xFF052E16),
+            start = Offset(ballCenter.x - ballRadius * 0.72f, ballCenter.y - ballRadius * 0.22f),
+            end = Offset(ballCenter.x + ballRadius * 0.72f, ballCenter.y + ballRadius * 0.22f),
+            strokeWidth = (w * 0.06f).coerceAtLeast(0.8f),
+            cap = StrokeCap.Round
+        )
+    }
+}
+
+/**
+ * Simplified Non-Striker Batter icon: small cricket bat ONLY (no ball) in dim Green (~48% alpha).
+ */
+@Composable
+fun NonStrikerBatterIcon(
+    modifier: Modifier = Modifier,
+    size: Dp = 17.dp,
+    tint: Color = Color(0xFF10B981).copy(alpha = 0.48f)
+) {
+    Canvas(modifier = modifier.size(size)) {
+        val w = this.size.width
+        val h = this.size.height
+
+        rotate(degrees = 26f, pivot = Offset(w * 0.50f, h * 0.56f)) {
+            drawLine(
+                color = tint,
+                start = Offset(w * 0.50f, h * 0.10f),
+                end = Offset(w * 0.50f, h * 0.36f),
+                strokeWidth = (w * 0.11f).coerceAtLeast(1.4f),
+                cap = StrokeCap.Round
+            )
+            drawRoundRect(
+                color = tint,
+                topLeft = Offset(w * 0.38f, h * 0.34f),
+                size = Size(w * 0.24f, h * 0.54f),
+                cornerRadius = CornerRadius(w * 0.07f, w * 0.07f)
             )
         }
     }
 }
 
 /**
- * Crisp silhouette icon of a non-striker standing casually with the bat diagonally behind their
- * back and one hand resting on the waist.
+ * Renders the appropriate bowler skill icon (Spinner / Pacer / All-Rounder).
  */
 @Composable
-fun NonStrikerBatterIcon(
+fun BowlerSkillIcon(
+    skill: BowlerSkill,
     modifier: Modifier = Modifier,
-    size: Dp = 17.dp,
-    tint: Color = Color(0xFF86EFAC)
+    size: Dp = 15.dp
 ) {
+    when (skill) {
+        BowlerSkill.SPINNER -> SpinnerSkillIcon(modifier = modifier, size = size)
+        BowlerSkill.PACER -> PacerSkillIcon(modifier = modifier, size = size)
+        BowlerSkill.ALL_ROUNDER -> AllRounderSkillIcon(modifier = modifier, size = size)
+    }
+}
+
+/**
+ * Spinner skill icon: cricket ball with a curved spin arrow wrapping around it.
+ */
+@Composable
+private fun SpinnerSkillIcon(modifier: Modifier = Modifier, size: Dp = 15.dp) {
     Canvas(modifier = modifier.size(size)) {
         val w = this.size.width
         val h = this.size.height
-        val stroke = (w * 0.10f).coerceAtLeast(1.5f)
+        val cx = w / 2f
+        val cy = h / 2f
+        val r = minOf(w, h) * 0.27f
 
-        // Bat resting diagonally behind the batter's back
-        drawLine(
-            color = tint.copy(alpha = 0.85f),
-            start = Offset(w * 0.22f, h * 0.16f),
-            end = Offset(w * 0.78f, h * 0.88f),
-            strokeWidth = stroke * 1.45f,
-            cap = StrokeCap.Round
+        // Curved spin orbit arrow wrapping around the ball
+        val arcColor = Color(0xFF38BDF8)
+        drawArc(
+            color = arcColor,
+            startAngle = -145f,
+            sweepAngle = 250f,
+            useCenter = false,
+            topLeft = Offset(w * 0.10f, h * 0.10f),
+            size = Size(w * 0.80f, h * 0.80f),
+            style = Stroke(width = (w * 0.095f).coerceAtLeast(1.2f), cap = StrokeCap.Round)
         )
-        // Head upright
-        drawCircle(
-            color = tint,
-            radius = w * 0.125f,
-            center = Offset(w * 0.46f, h * 0.18f)
-        )
-        // Upright relaxed torso
-        drawLine(
-            color = tint,
-            start = Offset(w * 0.46f, h * 0.31f),
-            end = Offset(w * 0.46f, h * 0.59f),
-            strokeWidth = stroke * 1.15f,
-            cap = StrokeCap.Round
-        )
-        // Hand resting casually on waist (left arm akimbo)
-        val waistArm = Path().apply {
-            moveTo(w * 0.46f, h * 0.36f)
-            lineTo(w * 0.25f, h * 0.48f)
-            lineTo(w * 0.41f, h * 0.56f)
+        // Small arrowhead at end of arc (~105 deg)
+        val endRad = (105.0 * PI / 180.0)
+        val ax = cx + (cos(endRad) * w * 0.40f).toFloat()
+        val ay = cy + (sin(endRad) * h * 0.40f).toFloat()
+        val arrowHead = Path().apply {
+            moveTo(ax, ay)
+            lineTo(ax + w * 0.14f, ay - h * 0.14f)
+            moveTo(ax, ay)
+            lineTo(ax + w * 0.16f, ay + h * 0.08f)
         }
         drawPath(
-            path = waistArm,
-            color = tint,
-            style = Stroke(width = stroke * 0.85f, cap = StrokeCap.Round, join = StrokeJoin.Round)
+            path = arrowHead,
+            color = arcColor,
+            style = Stroke(width = (w * 0.09f).coerceAtLeast(1.1f), cap = StrokeCap.Round, join = StrokeJoin.Round)
         )
-        // Relaxed other arm angled behind holding the bat
+
+        // Small red cricket ball centered
+        drawCircle(color = Color(0xFFEF4444), radius = r, center = Offset(cx, cy))
         drawLine(
-            color = tint,
-            start = Offset(w * 0.46f, h * 0.36f),
-            end = Offset(w * 0.62f, h * 0.49f),
-            strokeWidth = stroke * 0.85f,
+            color = Color.White.copy(alpha = 0.9f),
+            start = Offset(cx - r * 0.7f, cy - r * 0.35f),
+            end = Offset(cx + r * 0.7f, cy + r * 0.35f),
+            strokeWidth = (w * 0.055f).coerceAtLeast(0.8f),
             cap = StrokeCap.Round
         )
-        // Casual standing legs
+    }
+}
+
+/**
+ * Pacer / fast bowler skill icon: cricket ball with straight thrust/speed lines behind it.
+ */
+@Composable
+private fun PacerSkillIcon(modifier: Modifier = Modifier, size: Dp = 15.dp) {
+    Canvas(modifier = modifier.size(size)) {
+        val w = this.size.width
+        val h = this.size.height
+        val cy = h / 2f
+        val r = minOf(w, h) * 0.28f
+        val streakColor = Color(0xFFFBBF24)
+        val sw = (w * 0.09f).coerceAtLeast(1.2f)
+
+        // Straight speed thrust lines + mini arrowhead trailing behind
+        drawLine(streakColor.copy(alpha = 0.75f), Offset(w * 0.10f, h * 0.28f), Offset(w * 0.44f, h * 0.28f), sw, StrokeCap.Round)
+        drawLine(streakColor, Offset(w * 0.04f, cy), Offset(w * 0.42f, cy), sw * 1.1f, StrokeCap.Round)
+        drawLine(streakColor.copy(alpha = 0.75f), Offset(w * 0.14f, h * 0.72f), Offset(w * 0.44f, h * 0.72f), sw, StrokeCap.Round)
+
+        // Fast red ball ahead
+        val bx = w * 0.70f
+        drawCircle(color = Color(0xFFEF4444), radius = r, center = Offset(bx, cy))
         drawLine(
-            color = tint,
-            start = Offset(w * 0.46f, h * 0.59f),
-            end = Offset(w * 0.36f, h * 0.90f),
-            strokeWidth = stroke,
+            color = Color.White.copy(alpha = 0.9f),
+            start = Offset(bx - r * 0.65f, cy - r * 0.45f),
+            end = Offset(bx + r * 0.65f, cy + r * 0.45f),
+            strokeWidth = (w * 0.055f).coerceAtLeast(0.8f),
             cap = StrokeCap.Round
         )
+    }
+}
+
+/**
+ * All-Rounder skill icon: small cricket bat and ball together.
+ */
+@Composable
+private fun AllRounderSkillIcon(modifier: Modifier = Modifier, size: Dp = 15.dp) {
+    Canvas(modifier = modifier.size(size)) {
+        val w = this.size.width
+        val h = this.size.height
+        val batColor = Color(0xFFF59E0B)
+
+        rotate(degrees = -28f, pivot = Offset(w * 0.44f, h * 0.54f)) {
+            drawLine(
+                color = batColor,
+                start = Offset(w * 0.44f, h * 0.08f),
+                end = Offset(w * 0.44f, h * 0.34f),
+                strokeWidth = (w * 0.11f).coerceAtLeast(1.3f),
+                cap = StrokeCap.Round
+            )
+            drawRoundRect(
+                color = batColor,
+                topLeft = Offset(w * 0.32f, h * 0.32f),
+                size = Size(w * 0.24f, h * 0.56f),
+                cornerRadius = CornerRadius(w * 0.06f, w * 0.06f)
+            )
+        }
+        val bx = w * 0.74f
+        val by = h * 0.68f
+        val r = minOf(w, h) * 0.21f
+        drawCircle(color = Color(0xFFEF4444), radius = r, center = Offset(bx, by))
         drawLine(
-            color = tint,
-            start = Offset(w * 0.46f, h * 0.59f),
-            end = Offset(w * 0.56f, h * 0.90f),
-            strokeWidth = stroke,
+            color = Color.White.copy(alpha = 0.9f),
+            start = Offset(bx - r * 0.65f, by - r * 0.2f),
+            end = Offset(bx + r * 0.65f, by + r * 0.2f),
+            strokeWidth = (w * 0.055f).coerceAtLeast(0.8f),
             cap = StrokeCap.Round
         )
     }
@@ -264,7 +412,6 @@ fun CurrentBowlerBallIcon(
             radius = r,
             center = Offset(cx, cy)
         )
-        // Diagonal white seam stitching
         rotate(degrees = -28f, pivot = Offset(cx, cy)) {
             drawLine(
                 color = Color.White.copy(alpha = 0.95f),
@@ -273,7 +420,6 @@ fun CurrentBowlerBallIcon(
                 strokeWidth = (r * 0.22f).coerceAtLeast(1.2f),
                 cap = StrokeCap.Round
             )
-            // Subtle seam stitch dashes
             val dashStep = r * 0.38f
             var x = cx - r * 0.62f
             while (x <= cx + r * 0.62f) {

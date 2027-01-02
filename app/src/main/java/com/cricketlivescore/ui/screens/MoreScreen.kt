@@ -386,7 +386,7 @@ fun MoreScreen(
                 MatchShareFormatter.shareText(
                     context = context,
                     text = MatchShareFormatter.formatAppShareText(),
-                    chooserTitle = "Share Cricket Live"
+                    chooserTitle = "Share Crickey Live"
                 )
             }
         )
@@ -407,6 +407,12 @@ fun MoreScreen(
                 .border(1.dp, BorderSubtle, RoundedCornerShape(18.dp))
                 .padding(horizontal = 16.dp, vertical = 6.dp)
         ) {
+            MoreInfoRow(
+                icon = Icons.Rounded.Info,
+                title = "App",
+                value = "Crickey Live (by ${AppAttribution.TAG})"
+            )
+            HorizontalDivider(color = BorderSubtle, thickness = 0.75.dp)
             MoreInfoRow(
                 icon = Icons.Rounded.DarkMode,
                 title = "Theme",
@@ -487,7 +493,7 @@ private fun ShareAppCardButton(onClick: () -> Unit) {
                 color = TextPrimary
             )
             Text(
-                text = "Send Cricket Live to friends (${AppAttribution.HANDLE})",
+                text = "Send Crickey Live to friends (${AppAttribution.HANDLE})",
                 style = MaterialTheme.typography.bodySmall,
                 color = TextSecondary
             )

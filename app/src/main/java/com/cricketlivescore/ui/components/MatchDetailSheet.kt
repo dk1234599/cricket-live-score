@@ -113,8 +113,8 @@ fun MatchDetailSheet(
     var selectedInningIndex by remember(match.id) { mutableIntStateOf(0) }
     val isLive = match.lifecycle == MatchLifecycle.LIVE
     val visibleTabs = remember(isLive, selectedTab) {
-        if (isLive || selectedTab == DetailTab.COMMENTARY) {
-            listOf(DetailTab.SCORECARD, DetailTab.COMMENTARY, DetailTab.INFO)
+        if (isLive || selectedTab == DetailTab.COMMENTARY || selectedTab == DetailTab.LIVE_ANIMATION) {
+            listOf(DetailTab.SCORECARD, DetailTab.COMMENTARY, DetailTab.LIVE_ANIMATION, DetailTab.INFO)
         } else {
             listOf(DetailTab.SCORECARD, DetailTab.INFO)
         }
@@ -206,14 +206,26 @@ fun MatchDetailSheet(
                     }
                     IconButton(
                         onClick = {
-                            if (selectedTab == DetailTab.COMMENTARY) onRefreshCommentary() else onRefreshScorecard()
+                            if (selectedTab == DetailTab.COMMENTARY || selectedTab == DetailTab.LIVE_ANIMATION) {
+                                onRefreshCommentary()
+                            } else {
+                                onRefreshScorecard()
+                            }
                         },
-                        enabled = if (selectedTab == DetailTab.COMMENTARY) !isCommentaryLoading else !isScorecardLoading,
+                        enabled = if (selectedTab == DetailTab.COMMENTARY || selectedTab == DetailTab.LIVE_ANIMATION) {
+                            !isCommentaryLoading
+                        } else {
+                            !isScorecardLoading
+                        },
                         modifier = Modifier.size(34.dp)
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Refresh,
-                            contentDescription = if (selectedTab == DetailTab.COMMENTARY) "Refresh commentary" else "Refresh scorecard",
+                            contentDescription = if (selectedTab == DetailTab.COMMENTARY || selectedTab == DetailTab.LIVE_ANIMATION) {
+                                "Refresh commentary"
+                            } else {
+                                "Refresh scorecard"
+                            },
                             tint = TextSecondary,
                             modifier = Modifier.size(18.dp)
                         )
@@ -285,12 +297,17 @@ fun MatchDetailSheet(
                             .padding(vertical = 10.dp),
                         contentAlignment = Alignment.Center
                     ) {
+                        val tabTitle = if (visibleTabs.size >= 4 && tab == DetailTab.COMMENTARY) {
+                            "COMM"
+                        } else {
+                            tab.label.uppercase()
+                        }
                         Text(
-                            text = tab.label.uppercase(),
+                            text = tabTitle,
                             style = MaterialTheme.typography.labelSmall.copy(
                                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                letterSpacing = 0.5.sp,
-                                fontSize = if (visibleTabs.size >= 3) 10.5.sp else 11.sp
+                                letterSpacing = if (visibleTabs.size >= 4) 0.25.sp else 0.5.sp,
+                                fontSize = if (visibleTabs.size >= 4) 9.5.sp else if (visibleTabs.size == 3) 10.5.sp else 11.sp
                             ),
                             color = if (selected) LiveEmerald else TextSecondary,
                             maxLines = 1
@@ -499,6 +516,19 @@ fun MatchDetailSheet(
                                 context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
                             }
                         }
+                    )
+                }
+
+                DetailTab.LIVE_ANIMATION -> {
+                    val activeInning = scorecard?.innings?.let { list ->
+                        if (list.isNotEmpty()) list[selectedInningIndex.coerceIn(0, list.lastIndex)] else null
+                    }
+                    LiveGroundAnimationSection(
+                        match = match,
+                        inning = activeInning,
+                        latestBall = commentary?.balls?.firstOrNull(),
+                        isCommentaryLoading = isCommentaryLoading,
+                        onRefreshCommentary = onRefreshCommentary
                     )
                 }
 
@@ -919,8 +949,12 @@ private fun FullInningScorecardSection(
                 }
 
                 inning.bowling.forEachIndexed { idx, row ->
+                    val skill = remember(row.name, inning.batting) {
+                        resolveBowlerSkill(row.name, inning.batting)
+                    }
                     BowlingTableRow(
                         row = row,
+                        skill = skill,
                         isCurrentBowler = idx == currentBowlerIdx,
                         onClick = { onPlayerClick(row.playerId, row.name) }
                     )
@@ -987,6 +1021,7 @@ private fun BattingTableRow(
 @Composable
 private fun BowlingTableRow(
     row: BowlingRow,
+    skill: BowlerSkill,
     isCurrentBowler: Boolean,
     onClick: () -> Unit
 ) {
@@ -1013,8 +1048,9 @@ private fun BowlingTableRow(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f, fill = false)
             )
+            BowlerSkillIcon(skill = skill, size = 15.dp)
             if (isCurrentBowler) {
-                CurrentBowlerBallIcon(size = 13.dp)
+                CurrentBowlerBallIcon(size = 12.dp)
             }
         }
         StatCell(String.format(Locale.US, "%.1f", row.overs), widthDp = 34)

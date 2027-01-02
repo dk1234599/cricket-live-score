@@ -93,11 +93,11 @@ class CricketViewModel(
                 isScorecardLoading = true,
                 selectedCommentary = null,
                 commentaryError = null,
-                isCommentaryLoading = initialTab == DetailTab.COMMENTARY
+                isCommentaryLoading = initialTab == DetailTab.COMMENTARY || initialTab == DetailTab.LIVE_ANIMATION
             )
         }
         loadScorecardForMatch(match, forceRefresh = false)
-        if (initialTab == DetailTab.COMMENTARY) {
+        if (initialTab == DetailTab.COMMENTARY || initialTab == DetailTab.LIVE_ANIMATION) {
             loadCommentaryForMatch(match, forceRefresh = false)
         }
     }
@@ -316,7 +316,7 @@ class CricketViewModel(
     fun selectDetailTab(tab: DetailTab) {
         _uiState.update { it.copy(selectedDetailTab = tab) }
         val currentMatch = _uiState.value.selectedMatch
-        if (tab == DetailTab.COMMENTARY && currentMatch != null &&
+        if ((tab == DetailTab.COMMENTARY || tab == DetailTab.LIVE_ANIMATION) && currentMatch != null &&
             _uiState.value.selectedCommentary == null && !_uiState.value.isCommentaryLoading
         ) {
             loadCommentaryForMatch(currentMatch, forceRefresh = false)

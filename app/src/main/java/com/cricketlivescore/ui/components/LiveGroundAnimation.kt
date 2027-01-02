@@ -1,0 +1,835 @@
+// Developed and designed by Dharam Karhana (Dk / dharamkarhana)
+package com.cricketlivescore.ui.components
+
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Replay
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.cricketlivescore.data.model.BallEventType
+import com.cricketlivescore.data.model.CommentaryBall
+import com.cricketlivescore.data.model.CricketMatch
+import com.cricketlivescore.data.model.InningCard
+import com.cricketlivescore.ui.theme.BorderSubtle
+import com.cricketlivescore.ui.theme.LiveEmerald
+import com.cricketlivescore.ui.theme.LiveEmeraldBorder
+import com.cricketlivescore.ui.theme.LiveEmeraldContainer
+import com.cricketlivescore.ui.theme.SurfaceElevated
+import com.cricketlivescore.ui.theme.SurfaceElevatedHigh
+import com.cricketlivescore.ui.theme.TextMuted
+import com.cricketlivescore.ui.theme.TextPrimary
+import com.cricketlivescore.ui.theme.TextSecondary
+import java.util.Locale
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.sin
+
+/**
+ * Angles on the top-down ground where 0° = right (3 o'clock / point), 90° = down (6 o'clock / straight past bowler),
+ * -90° = up (12 o'clock / behind wicketkeeper), and 180° = left (9 o'clock / square leg)
+ * assuming a right-handed batter facing downward toward the bowler.
+ */
+enum class ShotDirection(val angleDeg: Float, val label: String) {
+    STRAIGHT(82f, "Straight"),
+    LONG_OFF(56f, "Long-off"),
+    MID_OFF(62f, "Mid-off"),
+    EXTRA_COVER(28f, "Extra Cover"),
+    COVER(8f, "Cover"),
+    POINT(-16f, "Point"),
+    GULLY(-44f, "Gully"),
+    THIRD_MAN(-66f, "Third Man"),
+    FINE_LEG(-118f, "Fine Leg"),
+    SQUARE_LEG(-166f, "Square Leg"),
+    MIDWICKET(148f, "Midwicket"),
+    DEEP_MIDWICKET(138f, "Deep Midwicket"),
+    MID_ON(116f, "Mid-on"),
+    LONG_ON(112f, "Long-on")
+}
+
+enum class GroundBallOutcome(val chipLabel: String, val runsCount: Int, val accentHex: Long) {
+    DOT("0", 0, 0xFF94A3B8),
+    SINGLE("1", 1, 0xFF38BDF8),
+    DOUBLE("2", 2, 0xFF22D3EE),
+    TRIPLE("3", 3, 0xFF2DD4BF),
+    FOUR("4", 4, 0xFF10B981),
+    SIX("6", 6, 0xFFFDE047),
+    WICKET("W", 0, 0xFFEF4444)
+}
+
+/**
+ * Parses shot/fielding direction from ball-by-ball commentary text.
+ */
+fun parseShotDirection(text: String): ShotDirection {
+    val l = text.trim().lowercase(Locale.US)
+    return when {
+        l.contains("extra cover") -> ShotDirection.EXTRA_COVER
+        l.contains("deep midwicket") || l.contains("cow corner") || l.contains("deep mid-wicket") -> ShotDirection.DEEP_MIDWICKET
+        l.contains("midwicket") || l.contains("mid-wicket") -> ShotDirection.MIDWICKET
+        l.contains("long-off") || l.contains("long off") -> ShotDirection.LONG_OFF
+        l.contains("long-on") || l.contains("long on") -> ShotDirection.LONG_ON
+        l.contains("mid-off") || l.contains("mid off") -> ShotDirection.MID_OFF
+        l.contains("mid-on") || l.contains("mid on") -> ShotDirection.MID_ON
+        l.contains("third man") || l.contains("slip") -> ShotDirection.THIRD_MAN
+        l.contains("fine leg") -> ShotDirection.FINE_LEG
+        l.contains("square leg") || l.contains("backward square") -> ShotDirection.SQUARE_LEG
+        l.contains("gully") || l.contains("backward point") -> ShotDirection.GULLY
+        l.contains("point") -> ShotDirection.POINT
+        l.contains("cover") -> ShotDirection.COVER
+        l.contains("straight") || l.contains("down the ground") || l.contains("bowler") -> ShotDirection.STRAIGHT
+        else -> ShotDirection.EXTRA_COVER
+    }
+}
+
+/**
+ * Maps a [CommentaryBall] to a [GroundBallOutcome] for the interactive ground canvas.
+ */
+fun outcomeFromBall(ball: CommentaryBall?): GroundBallOutcome {
+    if (ball == null) return GroundBallOutcome.SINGLE
+    return when (ball.eventType) {
+        BallEventType.WICKET -> GroundBallOutcome.WICKET
+        BallEventType.SIX -> GroundBallOutcome.SIX
+        BallEventType.FOUR -> GroundBallOutcome.FOUR
+        BallEventType.DOT -> GroundBallOutcome.DOT
+        BallEventType.SINGLE -> GroundBallOutcome.SINGLE
+        BallEventType.DOUBLE -> GroundBallOutcome.DOUBLE
+        BallEventType.TRIPLE -> GroundBallOutcome.TRIPLE
+        BallEventType.WIDE, BallEventType.NO_BALL -> GroundBallOutcome.SINGLE
+        BallEventType.NORMAL -> when (ball.runs) {
+            0 -> GroundBallOutcome.DOT
+            1 -> GroundBallOutcome.SINGLE
+            2 -> GroundBallOutcome.DOUBLE
+            3 -> GroundBallOutcome.TRIPLE
+            4 -> GroundBallOutcome.FOUR
+            6 -> GroundBallOutcome.SIX
+            else -> if (ball.runs >= 4) GroundBallOutcome.FOUR else GroundBallOutcome.SINGLE
+        }
+    }
+}
+
+private fun shortPlayerName(raw: String, fallback: String): String {
+    val clean = raw.trim().replace("*", "")
+    if (clean.isEmpty()) return fallback
+    val parts = clean.split(Regex("\\s+")).filter { it.isNotBlank() }
+    val last = parts.lastOrNull() ?: clean
+    return if (last.length <= 10) last else last.take(9) + "."
+}
+
+private data class FielderSpot(
+    val normAngleDeg: Float,
+    val radiusFraction: Float
+)
+
+private val BASE_FIELD_POSITIONS = listOf(
+    FielderSpot(-90f, 0.24f),   // Wicketkeeper
+    FielderSpot(-52f, 0.30f),   // Slip
+    FielderSpot(-12f, 0.44f),   // Point
+    FielderSpot(18f, 0.45f),    // Cover
+    FielderSpot(54f, 0.46f),    // Mid-off
+    FielderSpot(122f, 0.46f),   // Mid-on
+    FielderSpot(156f, 0.45f),   // Midwicket
+    FielderSpot(-164f, 0.44f),  // Square leg
+    FielderSpot(-124f, 0.78f),  // Deep fine leg
+    FielderSpot(38f, 0.84f),    // Deep extra cover
+    FielderSpot(138f, 0.85f)    // Deep midwicket
+)
+
+/**
+ * Interactive top-down Cricket Ground visualization rendered with Jetpack Compose [Canvas].
+ * Animates bowler run-up, delivery, shot trajectory (1/2/3/4/6/W), batter crossing, and flares.
+ */
+@Composable
+fun LiveGroundAnimationSection(
+    match: CricketMatch,
+    inning: InningCard?,
+    latestBall: CommentaryBall?,
+    isCommentaryLoading: Boolean,
+    onRefreshCommentary: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val liveOutcome = remember(latestBall?.id, latestBall?.runs, latestBall?.eventType) {
+        if (latestBall != null) outcomeFromBall(latestBall) else null
+    }
+    var overrideOutcome by remember(match.id) { mutableStateOf<GroundBallOutcome?>(null) }
+    var replayTrigger by remember(match.id) { mutableIntStateOf(0) }
+
+    val activeOutcome = overrideOutcome ?: liveOutcome ?: GroundBallOutcome.FOUR
+    val shotDirection = remember(latestBall?.text, activeOutcome, replayTrigger) {
+        if (latestBall != null && overrideOutcome == null && latestBall.text.isNotBlank()) {
+            parseShotDirection(latestBall.text)
+        } else {
+            when (activeOutcome) {
+                GroundBallOutcome.DOT -> ShotDirection.MID_OFF
+                GroundBallOutcome.SINGLE -> ShotDirection.COVER
+                GroundBallOutcome.DOUBLE -> ShotDirection.MIDWICKET
+                GroundBallOutcome.TRIPLE -> ShotDirection.EXTRA_COVER
+                GroundBallOutcome.FOUR -> ShotDirection.POINT
+                GroundBallOutcome.SIX -> ShotDirection.LONG_ON
+                GroundBallOutcome.WICKET -> ShotDirection.STRAIGHT
+            }
+        }
+    }
+
+    val activeBatterRoles = remember(inning?.batting, latestBall?.batsman) {
+        if (inning != null) resolveActiveBatterRoles(inning.batting, latestBall?.batsman) else emptyMap()
+    }
+    val strikerRaw = remember(inning?.batting, activeBatterRoles, latestBall?.batsman) {
+        val fromCard = activeBatterRoles.entries.firstOrNull { it.value == ActiveBatterRole.ON_STRIKE }
+            ?.let { inning?.batting?.getOrNull(it.key)?.name }
+        fromCard ?: latestBall?.batsman?.takeIf { it.isNotBlank() } ?: match.shortCodeForTeam(match.teams.firstOrNull().orEmpty()).ifBlank { "STR" }
+    }
+    val nonStrikerRaw = remember(inning?.batting, activeBatterRoles) {
+        activeBatterRoles.entries.firstOrNull { it.value == ActiveBatterRole.NON_STRIKER }
+            ?.let { inning?.batting?.getOrNull(it.key)?.name }
+            ?: "NON-STR"
+    }
+    val bowlerRaw = remember(inning?.bowling, latestBall?.bowler) {
+        val fromBall = latestBall?.bowler?.takeIf { it.isNotBlank() }
+        val fromCard = inning?.let {
+            resolveCurrentBowlerIndex(it.bowling, fromBall, true)?.let { idx -> it.bowling.getOrNull(idx)?.name }
+        }
+        fromBall ?: fromCard ?: "BOWLER"
+    }
+
+    val strikerLabel = remember(strikerRaw) { shortPlayerName(strikerRaw, "Striker") }
+    val nonStrikerLabel = remember(nonStrikerRaw) { shortPlayerName(nonStrikerRaw, "Non-Str") }
+    val bowlerLabel = remember(bowlerRaw) { shortPlayerName(bowlerRaw, "Bowler") }
+
+    val progress = remember { Animatable(0f) }
+    LaunchedEffect(latestBall?.id, activeOutcome, replayTrigger) {
+        progress.snapTo(0f)
+        val duration = when (activeOutcome) {
+            GroundBallOutcome.TRIPLE -> 3400
+            GroundBallOutcome.DOUBLE -> 3100
+            GroundBallOutcome.SINGLE -> 2750
+            GroundBallOutcome.SIX -> 2900
+            GroundBallOutcome.FOUR -> 2750
+            GroundBallOutcome.WICKET -> 2400
+            GroundBallOutcome.DOT -> 2100
+        }
+        progress.animateTo(1f, animationSpec = tween(durationMillis = duration, easing = LinearEasing))
+    }
+
+    val accentColor = Color(activeOutcome.accentHex)
+    val p = progress.value
+
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        // Header strip
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(14.dp))
+                .background(SurfaceElevated)
+                .border(1.dp, BorderSubtle, RoundedCornerShape(14.dp))
+                .padding(horizontal = 12.dp, vertical = 9.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.weight(1f)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(28.dp)
+                        .clip(CircleShape)
+                        .background(accentColor.copy(alpha = 0.20f))
+                        .border(1.dp, accentColor.copy(alpha = 0.65f), CircleShape),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = activeOutcome.chipLabel,
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.ExtraBold
+                        ),
+                        color = accentColor
+                    )
+                }
+                Column {
+                    Text(
+                        text = if (overrideOutcome == null && latestBall != null) {
+                            "${latestBall.overLabel.ifBlank { "Last ball" }} • ${shotDirection.label}"
+                        } else {
+                            "Ground View • ${shotDirection.label}"
+                        },
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold
+                        ),
+                        color = TextPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = if (overrideOutcome == null && latestBall != null) {
+                            latestBall.text.ifBlank { "$bowlerLabel to $strikerLabel" }
+                        } else if (latestBall == null) {
+                            "Preview mode (tap any ball chip below)"
+                        } else {
+                            "Simulated ${activeOutcome.chipLabel} animation"
+                        },
+                        style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
+                        color = TextSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(
+                    onClick = { replayTrigger++ },
+                    modifier = Modifier.size(32.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Replay,
+                        contentDescription = "Replay animation",
+                        tint = LiveEmerald,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+                IconButton(
+                    onClick = {
+                        overrideOutcome = null
+                        onRefreshCommentary()
+                    },
+                    enabled = !isCommentaryLoading,
+                    modifier = Modifier.size(32.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Refresh,
+                        contentDescription = "Refresh live ball",
+                        tint = TextSecondary,
+                        modifier = Modifier.size(17.dp)
+                    )
+                }
+            }
+        }
+
+        // Top-down interactive cricket ground canvas
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(1.06f)
+                .clip(RoundedCornerShape(20.dp))
+                .background(Color(0xFF0A1410))
+                .border(1.dp, BorderSubtle, RoundedCornerShape(20.dp))
+                .clickable { replayTrigger++ }
+                .padding(8.dp)
+        ) {
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                val w = size.width
+                val h = size.height
+                val cx = w / 2f
+                val cy = h / 2f
+                val boundaryR = minOf(w, h) * 0.455f
+                val innerR = boundaryR * 0.49f
+
+                // Outer turf mowed radial grass
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(
+                            Color(0xFF1A4D2E),
+                            Color(0xFF143C24),
+                            Color(0xFF0E2C1B),
+                            Color(0xFF0A1F14)
+                        ),
+                        center = Offset(cx, cy),
+                        radius = boundaryR * 1.12f
+                    ),
+                    radius = boundaryR * 1.07f,
+                    center = Offset(cx, cy)
+                )
+
+                // Subtle alternating mowed grass rings
+                for (ring in listOf(0.84f, 0.64f, 0.44f)) {
+                    drawCircle(
+                        color = Color(0xFF22C55E).copy(alpha = 0.045f),
+                        radius = boundaryR * ring,
+                        center = Offset(cx, cy)
+                    )
+                }
+
+                // Boundary rope
+                val boundaryHighlight = if (activeOutcome == GroundBallOutcome.FOUR && p > 0.48f) {
+                    Color(0xFF22D3EE)
+                } else if (activeOutcome == GroundBallOutcome.SIX && p > 0.48f) {
+                    Color(0xFFFDE047)
+                } else {
+                    Color(0xFFE2E8F0).copy(alpha = 0.85f)
+                }
+                drawCircle(
+                    color = boundaryHighlight,
+                    radius = boundaryR,
+                    center = Offset(cx, cy),
+                    style = Stroke(width = if (activeOutcome == GroundBallOutcome.FOUR || activeOutcome == GroundBallOutcome.SIX) 3.4f else 2.6f)
+                )
+
+                // 30-yard inner circle (dashed)
+                drawCircle(
+                    color = Color.White.copy(alpha = 0.42f),
+                    radius = innerR,
+                    center = Offset(cx, cy),
+                    style = Stroke(
+                        width = 1.6f,
+                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 8f), 0f)
+                    )
+                )
+
+                // Central pitch rectangle
+                val pitchW = boundaryR * 0.14f
+                val pitchH = boundaryR * 0.40f
+                val pitchLeft = cx - pitchW / 2f
+                val pitchTop = cy - pitchH / 2f
+                drawRoundRect(
+                    brush = Brush.verticalGradient(
+                        colors = listOf(Color(0xFFD6B98C), Color(0xFFC4A16D), Color(0xFFD6B98C)),
+                        startY = pitchTop,
+                        endY = pitchTop + pitchH
+                    ),
+                    topLeft = Offset(pitchLeft, pitchTop),
+                    size = Size(pitchW, pitchH),
+                    cornerRadius = CornerRadius(4f, 4f)
+                )
+
+                // Popping creases at both ends
+                val strikerCreaseY = pitchTop + pitchH * 0.16f
+                val bowlerCreaseY = pitchTop + pitchH * 0.84f
+                drawLine(
+                    color = Color.White.copy(alpha = 0.9f),
+                    start = Offset(pitchLeft - pitchW * 0.42f, strikerCreaseY),
+                    end = Offset(pitchLeft + pitchW * 1.42f, strikerCreaseY),
+                    strokeWidth = 1.6f
+                )
+                drawLine(
+                    color = Color.White.copy(alpha = 0.9f),
+                    start = Offset(pitchLeft - pitchW * 0.42f, bowlerCreaseY),
+                    end = Offset(pitchLeft + pitchW * 1.42f, bowlerCreaseY),
+                    strokeWidth = 1.6f
+                )
+
+                // Stumps at both ends (top = striker end, bottom = bowler end)
+                val wicketHitT = if (activeOutcome == GroundBallOutcome.WICKET && p > 0.30f) {
+                    ((p - 0.30f) / 0.35f).coerceIn(0f, 1f)
+                } else {
+                    0f
+                }
+                val topWicketY = pitchTop + pitchH * 0.08f
+                val bottomWicketY = pitchTop + pitchH * 0.92f
+                for (slot in listOf(-1, 0, 1)) {
+                    val sx = cx + slot * (pitchW * 0.24f)
+                    val topShift = if (wicketHitT > 0f) slot * wicketHitT * 10f else 0f
+                    val topLift = if (wicketHitT > 0f) -sin(wicketHitT * PI).toFloat() * 12f else 0f
+                    drawCircle(
+                        color = if (wicketHitT > 0f) Color(0xFFEF4444) else Color(0xFFFDE68A),
+                        radius = 2.6f,
+                        center = Offset(sx + topShift, topWicketY + topLift)
+                    )
+                    drawCircle(
+                        color = Color(0xFFFDE68A),
+                        radius = 2.4f,
+                        center = Offset(sx, bottomWicketY)
+                    )
+                }
+
+                // Target outfield direction coordinates
+                val dirRad = shotDirection.angleDeg * PI / 180.0
+                val targetDist = when (activeOutcome) {
+                    GroundBallOutcome.SIX -> boundaryR * 1.09f
+                    GroundBallOutcome.FOUR -> boundaryR * 0.99f
+                    GroundBallOutcome.TRIPLE -> boundaryR * 0.86f
+                    GroundBallOutcome.DOUBLE -> boundaryR * 0.72f
+                    GroundBallOutcome.SINGLE -> boundaryR * 0.56f
+                    GroundBallOutcome.DOT -> boundaryR * 0.30f
+                    GroundBallOutcome.WICKET -> 0f
+                }
+                val targetPoint = if (activeOutcome == GroundBallOutcome.WICKET) {
+                    Offset(cx, topWicketY)
+                } else {
+                    Offset(
+                        cx + (cos(dirRad) * targetDist).toFloat(),
+                        cy + (sin(dirRad) * targetDist).toFloat()
+                    )
+                }
+
+                // Subtle dashed trajectory guide for shot
+                if (activeOutcome != GroundBallOutcome.WICKET && activeOutcome != GroundBallOutcome.DOT && p > 0.28f) {
+                    val lineAlpha = ((p - 0.28f) / 0.14f).coerceIn(0f, 1f) * 0.55f
+                    drawLine(
+                        color = accentColor.copy(alpha = lineAlpha),
+                        start = Offset(cx, strikerCreaseY),
+                        end = targetPoint,
+                        strokeWidth = if (activeOutcome == GroundBallOutcome.FOUR || activeOutcome == GroundBallOutcome.SIX) 2.5f else 1.8f,
+                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 6f), 0f)
+                    )
+                }
+
+                // Draw 11 fielders (nearest shifts subtly toward shot direction during play)
+                val chaseT = if (p > 0.32f) ((p - 0.32f) / 0.34f).coerceIn(0f, 1f) else 0f
+                val closestIdx = if (activeOutcome in listOf(GroundBallOutcome.SINGLE, GroundBallOutcome.DOUBLE, GroundBallOutcome.TRIPLE, GroundBallOutcome.FOUR)) {
+                    BASE_FIELD_POSITIONS.indices.minByOrNull { idx ->
+                        if (idx == 0) 999f else {
+                            val diff = abs(BASE_FIELD_POSITIONS[idx].normAngleDeg - shotDirection.angleDeg)
+                            minOf(diff, 360f - diff)
+                        }
+                    } ?: -1
+                } else {
+                    -1
+                }
+
+                BASE_FIELD_POSITIONS.forEachIndexed { idx, spot ->
+                    val rad = spot.normAngleDeg * PI / 180.0
+                    val basePos = Offset(
+                        cx + (cos(rad) * boundaryR * spot.radiusFraction).toFloat(),
+                        cy + (sin(rad) * boundaryR * spot.radiusFraction).toFloat()
+                    )
+                    val isChaser = idx == closestIdx
+                    val pos = if (isChaser && chaseT > 0f) {
+                        Offset(
+                            basePos.x + (targetPoint.x - basePos.x) * (chaseT * 0.72f),
+                            basePos.y + (targetPoint.y - basePos.y) * (chaseT * 0.72f)
+                        )
+                    } else {
+                        basePos
+                    }
+                    if (isChaser && chaseT > 0f) {
+                        drawCircle(
+                            color = accentColor.copy(alpha = 0.28f),
+                            radius = 12f,
+                            center = pos
+                        )
+                    }
+                    drawCircle(
+                        color = if (idx == 0) Color(0xFFF59E0B) else if (isChaser) accentColor else Color(0xFF38BDF8),
+                        radius = if (isChaser) 6.5f else 5.4f,
+                        center = pos
+                    )
+                    drawCircle(
+                        color = Color(0xFF0F172A),
+                        radius = if (isChaser) 6.5f else 5.4f,
+                        center = pos,
+                        style = Stroke(width = 1.4f)
+                    )
+                }
+
+                // Bowler run-up marker (starts deeper behind bowler crease, runs up in 0.00..0.28)
+                val bowlerStartY = pitchTop + pitchH + boundaryR * 0.16f
+                val bowlerReleaseY = bowlerCreaseY + 6f
+                val bowlerRunT = (p / 0.26f).coerceIn(0f, 1f)
+                val bowlerY = bowlerStartY + (bowlerReleaseY - bowlerStartY) * bowlerRunT
+                val bowlerPos = Offset(cx + pitchW * 0.62f, bowlerY)
+                drawCircle(color = Color(0xFFEF4444), radius = 7.5f, center = bowlerPos)
+                drawCircle(color = Color.White, radius = 7.5f, center = bowlerPos, style = Stroke(width = 1.6f))
+
+                // Striker & Non-Striker crossing the pitch exact number of times (1, 2, or 3)
+                val runCrossCount = when (activeOutcome) {
+                    GroundBallOutcome.SINGLE -> 1
+                    GroundBallOutcome.DOUBLE -> 2
+                    GroundBallOutcome.TRIPLE -> 3
+                    else -> 0
+                }
+                val crossFraction = if (runCrossCount > 0 && p > 0.46f) {
+                    val runWindow = ((p - 0.46f) / 0.46f).coerceIn(0f, 1f)
+                    val totalPhase = runWindow * runCrossCount
+                    val legIndex = totalPhase.toInt().coerceAtMost(runCrossCount - 1)
+                    val legT = (totalPhase - legIndex).coerceIn(0f, 1f)
+                    if (legIndex % 2 == 0) legT else 1f - legT
+                } else {
+                    0f
+                }
+
+                val strikerY = strikerCreaseY + (bowlerCreaseY - strikerCreaseY) * crossFraction
+                val nonStrikerY = bowlerCreaseY - (bowlerCreaseY - strikerCreaseY) * crossFraction
+                val strikerPos = Offset(cx - pitchW * 0.18f, strikerY)
+                val nonStrikerPos = Offset(cx + pitchW * 0.18f, nonStrikerY)
+
+                // Draw Striker & Non-Striker markers
+                drawCircle(color = Color(0xFF10B981), radius = 8.2f, center = strikerPos)
+                drawCircle(color = Color.White, radius = 8.2f, center = strikerPos, style = Stroke(width = 1.8f))
+
+                drawCircle(color = Color(0xFF10B981).copy(alpha = 0.65f), radius = 7.2f, center = nonStrikerPos)
+                drawCircle(color = Color.White.copy(alpha = 0.8f), radius = 7.2f, center = nonStrikerPos, style = Stroke(width = 1.5f))
+
+                // Highlight exact run count badge cleanly on the pitch during 1/2/3 runs
+                if (runCrossCount > 0 && p > 0.44f) {
+                    val badgeR = 19f
+                    drawCircle(color = Color(0xFF0B0D10).copy(alpha = 0.88f), radius = badgeR, center = Offset(cx, cy))
+                    drawCircle(color = accentColor, radius = badgeR, center = Offset(cx, cy), style = Stroke(width = 2.4f))
+                    val textPaint = android.graphics.Paint().apply {
+                        color = android.graphics.Color.WHITE
+                        textSize = 26f
+                        textAlign = android.graphics.Paint.Align.CENTER
+                        isFakeBoldText = true
+                        isAntiAlias = true
+                    }
+                    drawContext.canvas.nativeCanvas.drawText(
+                        "${runCrossCount}",
+                        cx,
+                        cy + 9f,
+                        textPaint
+                    )
+                }
+
+                // Player short name labels drawn cleanly via nativeCanvas
+                val labelPaint = android.graphics.Paint().apply {
+                    color = android.graphics.Color.WHITE
+                    textSize = 22f
+                    textAlign = android.graphics.Paint.Align.CENTER
+                    isAntiAlias = true
+                    isFakeBoldText = true
+                    setShadowLayer(4f, 0f, 1f, android.graphics.Color.BLACK)
+                }
+                val mutedLabelPaint = android.graphics.Paint(labelPaint).apply {
+                    color = android.graphics.Color.rgb(203, 213, 225)
+                    textSize = 20f
+                }
+                drawContext.canvas.nativeCanvas.drawText(strikerLabel, strikerPos.x - 36f, strikerPos.y - 12f, labelPaint)
+                drawContext.canvas.nativeCanvas.drawText(nonStrikerLabel, nonStrikerPos.x + 40f, nonStrikerPos.y + 20f, mutedLabelPaint)
+                drawContext.canvas.nativeCanvas.drawText(bowlerLabel, bowlerPos.x + 42f, bowlerPos.y + 6f, mutedLabelPaint)
+
+                // Ball flight animation: delivery (0.20..0.34), shot/travel (0.34..0.62)
+                if (p >= 0.20f) {
+                    val ballCenter: Offset
+                    var ballScale = 1f
+                    var ballShadowOffset = 0f
+
+                    if (p < 0.34f) {
+                        val dt = ((p - 0.20f) / 0.14f).coerceIn(0f, 1f)
+                        val start = Offset(cx + pitchW * 0.22f, bowlerReleaseY)
+                        val end = Offset(cx, if (activeOutcome == GroundBallOutcome.WICKET) topWicketY else strikerCreaseY)
+                        ballCenter = Offset(
+                            start.x + (end.x - start.x) * dt,
+                            start.y + (end.y - start.y) * dt
+                        )
+                    } else if (activeOutcome == GroundBallOutcome.WICKET) {
+                        ballCenter = Offset(cx, topWicketY - 2f)
+                    } else if (activeOutcome == GroundBallOutcome.DOT) {
+                        val st = ((p - 0.34f) / 0.24f).coerceIn(0f, 1f)
+                        ballCenter = Offset(
+                            cx + (targetPoint.x - cx) * st * 0.6f,
+                            strikerCreaseY + (targetPoint.y - strikerCreaseY) * st * 0.6f
+                        )
+                    } else {
+                        val st = ((p - 0.34f) / 0.30f).coerceIn(0f, 1f)
+                        ballCenter = Offset(
+                            cx + (targetPoint.x - cx) * st,
+                            strikerCreaseY + (targetPoint.y - strikerCreaseY) * st
+                        )
+                        if (activeOutcome == GroundBallOutcome.SIX) {
+                            val heightArc = sin(st * PI).toFloat()
+                            ballScale = 1f + heightArc * 1.45f
+                            ballShadowOffset = heightArc * 18f
+                        } else if (activeOutcome == GroundBallOutcome.FOUR) {
+                            val bounce = abs(sin(st * PI * 3.0)).toFloat() * (1f - st * 0.7f)
+                            ballScale = 1f + bounce * 0.35f
+                            ballShadowOffset = bounce * 5f
+                        }
+                    }
+
+                    // Soft ground shadow underneath ball for height cues on SIX / FOUR
+                    if (ballShadowOffset > 0.5f) {
+                        drawCircle(
+                            color = Color.Black.copy(alpha = 0.38f),
+                            radius = 5.5f * (0.9f + ballScale * 0.1f),
+                            center = Offset(ballCenter.x + ballShadowOffset * 0.35f, ballCenter.y + ballShadowOffset)
+                        )
+                    }
+
+                    // Boundary hit flares on FOUR / SIX at rope
+                    if ((activeOutcome == GroundBallOutcome.FOUR || activeOutcome == GroundBallOutcome.SIX) && p > 0.62f) {
+                        val flareT = ((p - 0.62f) / 0.32f).coerceIn(0f, 1f)
+                        drawCircle(
+                            color = accentColor.copy(alpha = (1f - flareT) * 0.75f),
+                            radius = 10f + flareT * 34f,
+                            center = targetPoint,
+                            style = Stroke(width = 3.2f)
+                        )
+                        if (activeOutcome == GroundBallOutcome.SIX) {
+                            val sparkAngles = listOf(0f, 45f, 90f, 135f, 180f, 225f, 270f, 315f)
+                            sparkAngles.forEachIndexed { idx, deg ->
+                                val r2 = deg * PI / 180.0
+                                val dist = 12f + flareT * (30f + (idx % 2) * 10f)
+                                drawCircle(
+                                    color = (if (idx % 2 == 0) Color(0xFFFDE047) else Color(0xFF2EE59D))
+                                        .copy(alpha = (1f - flareT).coerceIn(0f, 1f)),
+                                    radius = 3.4f,
+                                    center = Offset(
+                                        targetPoint.x + (cos(r2) * dist).toFloat(),
+                                        targetPoint.y + (sin(r2) * dist).toFloat()
+                                    )
+                                )
+                            }
+                        }
+                    }
+
+                    val ballR = 5.8f * ballScale
+                    drawCircle(
+                        color = Color.White,
+                        radius = ballR,
+                        center = ballCenter
+                    )
+                    rotate(degrees = p * 720f, pivot = ballCenter) {
+                        drawLine(
+                            color = Color(0xFFEF4444),
+                            start = Offset(ballCenter.x - ballR * 0.7f, ballCenter.y),
+                            end = Offset(ballCenter.x + ballR * 0.7f, ballCenter.y),
+                            strokeWidth = (ballR * 0.28f).coerceAtLeast(1.4f),
+                            cap = StrokeCap.Round
+                        )
+                    }
+                }
+            }
+
+            // Corner legend overlay inside ground view
+            Row(
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(Color(0xFF0B0D10).copy(alpha = 0.76f))
+                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                LegendDot(color = Color(0xFF10B981), label = "Batters")
+                LegendDot(color = Color(0xFFEF4444), label = "Bowler")
+                LegendDot(color = Color(0xFF38BDF8), label = "Fielders")
+            }
+
+            // Compact outcome overlay pill on top-right when shot completes
+            if (p > 0.56f && (activeOutcome == GroundBallOutcome.FOUR || activeOutcome == GroundBallOutcome.SIX || activeOutcome == GroundBallOutcome.WICKET)) {
+                val badgeText = when (activeOutcome) {
+                    GroundBallOutcome.FOUR -> "FOUR!"
+                    GroundBallOutcome.SIX -> "SIX!"
+                    GroundBallOutcome.WICKET -> "WICKET!"
+                    else -> ""
+                }
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(accentColor.copy(alpha = 0.22f))
+                        .border(1.2.dp, accentColor, RoundedCornerShape(999.dp))
+                        .padding(horizontal = 10.dp, vertical = 4.dp)
+                ) {
+                    Text(
+                        text = badgeText,
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Black,
+                            letterSpacing = 0.6.sp
+                        ),
+                        color = accentColor
+                    )
+                }
+            }
+        }
+
+        // Quick event chips so users can trigger/preview every animation on demand
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "ANIM:",
+                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                color = TextMuted
+            )
+            GroundBallOutcome.entries.forEach { outcome ->
+                val selected = activeOutcome == outcome
+                val chipColor = Color(outcome.accentHex)
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(if (selected) chipColor.copy(alpha = 0.20f) else SurfaceElevated)
+                        .border(
+                            1.dp,
+                            if (selected) chipColor else BorderSubtle,
+                            RoundedCornerShape(999.dp)
+                        )
+                        .clickable {
+                            overrideOutcome = outcome
+                            replayTrigger++
+                        }
+                        .padding(horizontal = 12.dp, vertical = 6.dp)
+                ) {
+                    Text(
+                        text = outcome.chipLabel,
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold
+                        ),
+                        color = if (selected) chipColor else TextSecondary
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LegendDot(color: Color, label: String) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        Box(modifier = Modifier.size(6.dp).clip(CircleShape).background(color))
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp, letterSpacing = 0.1.sp),
+            color = TextSecondary
+        )
+    }
+}
