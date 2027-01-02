@@ -53,6 +53,10 @@ interface CricketRepository {
 
     suspend fun getMatchSquad(matchId: String): ApiResult<com.cricketlivescore.data.model.MatchSquad> =
         ApiResult.Error(ApiError.ApiFailure("Squad unavailable"))
+
+    fun getArchivedMatchCount(): Int = 0
+
+    fun getArchivedScorecardCount(): Int = 0
 }
 
 /**
@@ -67,7 +71,8 @@ class NetworkCricketRepository(
     private val cacheTtlMillis: Long = DEFAULT_CACHE_TTL_MS,
     private val clockMillis: () -> Long = { System.currentTimeMillis() },
     private val localCache: LocalCricketCache = NoOpLocalCricketCache,
-    private val rssClient: EspnLiveScoresRssClient = EspnLiveScoresRssClient()
+    private val rssClient: EspnLiveScoresRssClient = EspnLiveScoresRssClient(),
+    private val archive: PermanentMatchArchive = NoOpPermanentMatchArchive
 ) : CricketRepository {
 
     private data class CachedEntry<T>(
@@ -81,6 +86,25 @@ class NetworkCricketRepository(
     private val playerSearchCache = mutableMapOf<String, CachedEntry<List<PlayerSearchItem>>>()
     private val playerInfoCache = mutableMapOf<String, CachedEntry<PlayerProfile>>()
 
+    private fun mergeWithArchive(incoming: List<com.cricketlivescore.data.model.CricketMatch>): List<com.cricketlivescore.data.model.CricketMatch> {
+        val now = clockMillis()
+        archive.saveMatches(incoming, now)
+        val archivedResults = archive.loadAllMatches()
+            .filter { it.lifecycle == com.cricketlivescore.data.model.MatchLifecycle.RESULT }
+        if (archivedResults.isEmpty()) return sortMatchesSmartly(incoming, now)
+        val merged = LinkedHashMap<String, com.cricketlivescore.data.model.CricketMatch>()
+        incoming.forEach { m ->
+            val arch = archive.loadMatch(m.id)
+            merged[m.id] = mergeArchivedMatch(arch, m)
+        }
+        archivedResults.forEach { arch ->
+            if (!merged.containsKey(arch.id)) {
+                merged[arch.id] = arch
+            }
+        }
+        return sortMatchesSmartly(merged.values.toList(), now)
+    }
+
     override suspend fun getCurrentMatches(
         server: DataSourceServer,
         forceRefresh: Boolean
@@ -92,7 +116,12 @@ class NetworkCricketRepository(
             }
 
         if (!forceRefresh && memEntry != null && (now - memEntry.storedAtMillis) < cacheTtlMillis) {
-            return ApiResult.Success(memEntry.value.copy(fromCache = true))
+            return ApiResult.Success(
+                memEntry.value.copy(
+                    matches = mergeWithArchive(memEntry.value.matches),
+                    fromCache = true
+                )
+            )
         }
 
         // If both API keys are exhausted for today, offload directly to free ESPNcricinfo RSS or cached scores
@@ -136,11 +165,17 @@ class NetworkCricketRepository(
         }
 
         if (freshResult is ApiResult.Success && freshResult.value.fallbackNotice == null) {
+            val withArchive = freshResult.value.copy(matches = mergeWithArchive(freshResult.value.matches))
             val storedAt = clockMillis()
-            matchesCache[server] = CachedEntry(value = freshResult.value, storedAtMillis = storedAt)
-            localCache.saveMatches(server.name, freshResult.value, storedAt)
+            matchesCache[server] = CachedEntry(value = withArchive, storedAtMillis = storedAt)
+            localCache.saveMatches(server.name, withArchive, storedAt)
+            return ApiResult.Success(withArchive)
         }
-        return freshResult
+        return if (freshResult is ApiResult.Success) {
+            ApiResult.Success(freshResult.value.copy(matches = mergeWithArchive(freshResult.value.matches)))
+        } else {
+            freshResult
+        }
     }
 
     override suspend fun loadMoreMatches(
@@ -160,7 +195,7 @@ class NetworkCricketRepository(
                     nextPage.value.matches
                 }
                 val combined = nextPage.value.copy(
-                    matches = sortMatchesSmartly(merged, clockMillis()),
+                    matches = mergeWithArchive(merged),
                     activeSourceLabel = "Primary (currentMatches, loaded ${merged.size})"
                 )
                 val storedAt = clockMillis()
@@ -241,21 +276,36 @@ class NetworkCricketRepository(
         forceRefresh: Boolean
     ): ApiResult<MatchScorecard> {
         val now = clockMillis()
+        val archived = archive.loadScorecard(matchId)
+
+        // For completed matches, load permanently archived detailed scorecard immediately (0 API hits)
+        if (!isLive && !forceRefresh && archived != null && archived.hasDetailedTables) {
+            return ApiResult.Success(archived.copy(fromCache = true, fromArchive = true))
+        }
+
         val ttl = if (isLive) DEFAULT_CACHE_TTL_MS else FINISHED_SCORECARD_TTL_MS
         val cached = scorecardCache[matchId]
             ?: localCache.loadScorecard(matchId)?.let {
                 CachedEntry(it.value, it.storedAtMillis).also { loaded -> scorecardCache[matchId] = loaded }
             }
         if (!forceRefresh && cached != null && (now - cached.storedAtMillis) < ttl) {
-            return ApiResult.Success(cached.value.copy(fromCache = true))
+            return ApiResult.Success(cached.value.copy(fromCache = true, fromArchive = archived != null))
         }
 
         val fresh = apiClient.fetchMatchScorecard(matchId)
         if (fresh is ApiResult.Success) {
             val storedAt = clockMillis()
+            // Protect permanent detailed archive from being squashed by an empty/partial API response
+            if (!fresh.value.hasDetailedTables && archived != null && archived.hasDetailedTables) {
+                return ApiResult.Success(archived.copy(fromCache = true, fromArchive = true))
+            }
             scorecardCache[matchId] = CachedEntry(value = fresh.value, storedAtMillis = storedAt)
             localCache.saveScorecard(matchId, fresh.value, storedAt)
+            archive.saveScorecard(matchId, fresh.value, storedAt)
             return fresh
+        }
+        if (archived != null) {
+            return ApiResult.Success(archived.copy(fromCache = true, fromArchive = true))
         }
         if (cached != null) {
             return ApiResult.Success(cached.value.copy(fromCache = true))
@@ -345,6 +395,10 @@ class NetworkCricketRepository(
         }
         return fresh
     }
+
+    override fun getArchivedMatchCount(): Int = archive.archivedMatchCount()
+
+    override fun getArchivedScorecardCount(): Int = archive.archivedScorecardCount()
 
     companion object {
         const val DEFAULT_CACHE_TTL_MS = 3L * 60L * 1000L // 3 minutes

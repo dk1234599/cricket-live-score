@@ -332,6 +332,16 @@ fun MatchCard(
                 )
             }
 
+            if (isLive) {
+                val winProb = remember(match.id, match.innings, match.status) {
+                    com.cricketlivescore.data.model.computeWinProbability(match)
+                }
+                if (winProb != null) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    WinPredictorBar(probability = winProb, compact = true)
+                }
+            }
+
             // Looping circular marquee ticker on Featured Live card beneath score (to the right of toss line)
             if (isFeaturedLive) {
                 val marqueeText = remember(match.id, match.seriesName, match.venue, match.status, staticInfo) {

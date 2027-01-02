@@ -26,6 +26,13 @@ data class MatchScorecardDataDto(
     val tossChoice: String? = null,
     val matchWinner: String? = null,
     val playerOfTheMatch: String? = null,
+    val playerOfTheSeries: String? = null,
+    val playerOfSeries: String? = null,
+    val manOfTheSeries: String? = null,
+    val presentation: String? = null,
+    val captainQuote: String? = null,
+    val quote: String? = null,
+    val quotes: List<String>? = null,
     val umpires: List<String>? = null,
     val referee: String? = null,
     val matchReferee: String? = null,
@@ -124,7 +131,9 @@ data class SquadPlayerDto(
     val name: String = "",
     val role: String? = null,
     val battingStyle: String? = null,
-    val bowlingStyle: String? = null
+    val bowlingStyle: String? = null,
+    val playerImg: String? = null,
+    val img: String? = null
 )
 
 data class SquadPlayer(
@@ -132,7 +141,8 @@ data class SquadPlayer(
     val name: String,
     val role: String = "",
     val battingStyle: String = "",
-    val bowlingStyle: String = ""
+    val bowlingStyle: String = "",
+    val imgUrl: String? = null
 )
 
 data class TeamSquad(
@@ -290,7 +300,10 @@ data class MatchScorecard(
     val fromCache: Boolean = false,
     val matchReferee: String? = null,
     val weather: String? = null,
-    val seriesName: String? = null
+    val seriesName: String? = null,
+    val playerOfTheSeries: String? = null,
+    val postMatchQuotes: List<String> = emptyList(),
+    val fromArchive: Boolean = false
 ) {
     val hasDetailedTables: Boolean
         get() = innings.any { it.batting.isNotEmpty() || it.bowling.isNotEmpty() }
@@ -466,6 +479,15 @@ fun MatchScorecardDataDto.toDomain(quota: QuotaInfo? = null): MatchScorecard {
         )
     }
 
+    val potSeries = (playerOfTheSeries ?: playerOfSeries ?: manOfTheSeries)
+        ?.trim()?.takeIf { it.isNotEmpty() }
+    val extractedQuotes = buildList {
+        captainQuote?.trim()?.takeIf { it.isNotEmpty() }?.let { add(it) }
+        quote?.trim()?.takeIf { it.isNotEmpty() }?.let { add(it) }
+        presentation?.trim()?.takeIf { it.isNotEmpty() }?.let { add(it) }
+        quotes.orEmpty().map { it.trim() }.filter { it.isNotEmpty() }.forEach { add(it) }
+    }.distinct()
+
     return MatchScorecard(
         matchId = id,
         status = status,
@@ -478,7 +500,9 @@ fun MatchScorecardDataDto.toDomain(quota: QuotaInfo? = null): MatchScorecard {
         quota = quota,
         matchReferee = (matchReferee ?: referee)?.trim()?.takeIf { it.isNotEmpty() },
         weather = weather?.trim()?.takeIf { it.isNotEmpty() },
-        seriesName = series?.trim()?.takeIf { it.isNotEmpty() }
+        seriesName = series?.trim()?.takeIf { it.isNotEmpty() },
+        playerOfTheSeries = potSeries,
+        postMatchQuotes = extractedQuotes
     )
 }
 

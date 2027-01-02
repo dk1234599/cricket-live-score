@@ -33,12 +33,14 @@ class MainActivity : ComponentActivity() {
                 backupApiKey = BuildConfig.CRICKET_API_KEY_BACKUP,
                 apiKeyManager = apiKeyManager
             ),
-            localCache = com.cricketlivescore.data.repository.SharedPrefsLocalCricketCache(applicationContext)
+            localCache = com.cricketlivescore.data.repository.SharedPrefsLocalCricketCache(applicationContext),
+            archive = com.cricketlivescore.data.repository.FilePermanentMatchArchive(applicationContext)
         )
     }
 
     private val newsRepository by lazy { CricketNewsClient() }
     private val reactionsRepository by lazy { CricketReactionsClient() }
+    private val weatherRepository by lazy { com.cricketlivescore.data.api.OpenMeteoWeatherClient() }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -58,7 +60,11 @@ class MainActivity : ComponentActivity() {
                     onMatchesSynced = { matches ->
                         CricketAppWidgetProvider.saveSnapshot(appContext, matches)
                     },
-                    themePreferences = com.cricketlivescore.ui.theme.SharedPrefsCardThemePreferences(appContext)
+                    themePreferences = com.cricketlivescore.ui.theme.SharedPrefsCardThemePreferences(appContext),
+                    weatherRepository = weatherRepository,
+                    onWeatherRainAlert = { alert ->
+                        com.cricketlivescore.utils.WeatherAlertNotifier.notifyOnce(appContext, alert)
+                    }
                 )
             )
             val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -83,6 +89,7 @@ class MainActivity : ComponentActivity() {
                     onRefreshScorecard = viewModel::refreshScorecard,
                     onRefreshCommentary = viewModel::refreshCommentary,
                     onDismissMatchMoment = viewModel::dismissMatchMoment,
+                    onDismissWeatherAlert = viewModel::dismissWeatherAlert,
                     onOpenMatch = viewModel::openMatch,
                     onSelectDetailTab = viewModel::selectDetailTab,
                     onDismissSheet = viewModel::dismissMatchSheet,

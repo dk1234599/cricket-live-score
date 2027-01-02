@@ -107,6 +107,12 @@ fun MatchDetailSheet(
     scoreDelta: com.cricketlivescore.data.model.ScoreDeltaEvent? = null,
     knownPlayerProfiles: Map<String, com.cricketlivescore.data.model.PlayerProfile> = emptyMap(),
     matchSquad: com.cricketlivescore.data.model.MatchSquad? = null,
+    newsArticles: List<com.cricketlivescore.data.model.NewsArticle> = emptyList(),
+    venueWeather: com.cricketlivescore.data.model.VenueWeather? = null,
+    isWeatherLoading: Boolean = false,
+    weatherError: String? = null,
+    weatherAlert: com.cricketlivescore.data.model.WeatherRainAlert? = null,
+    onDismissWeatherAlert: () -> Unit = {},
     activeMoment: com.cricketlivescore.data.model.MatchMomentEvent? = null,
     onDismissMoment: () -> Unit = {},
     onPinLiveScore: ((CricketMatch) -> Unit)? = null,
@@ -385,7 +391,17 @@ fun MatchDetailSheet(
                 }
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
+            if (isLive) {
+                val winProb = remember(match.id, match.innings, match.status) {
+                    com.cricketlivescore.data.model.computeWinProbability(match)
+                }
+                if (winProb != null) {
+                    Spacer(modifier = Modifier.height(10.dp))
+                    WinPredictorBar(probability = winProb, compact = false)
+                }
+            }
+
+            Spacer(modifier = Modifier.height(14.dp))
 
             when (selectedTab) {
                 DetailTab.SCORECARD -> {
@@ -417,6 +433,26 @@ fun MatchDetailSheet(
                         }
 
                         scorecard != null && scorecard.hasDetailedTables -> {
+                            if (match.lifecycle == MatchLifecycle.RESULT) {
+                                val summary = remember(match.id, scorecard, newsArticles) {
+                                    com.cricketlivescore.data.model.computePostMatchSummary(
+                                        match = match,
+                                        scorecard = scorecard,
+                                        newsArticles = newsArticles
+                                    )
+                                }
+                                PostMatchSummaryCard(
+                                    summary = summary,
+                                    isArchived = scorecard.fromArchive,
+                                    onOpenUrl = { url ->
+                                        runCatching {
+                                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                                        }
+                                    }
+                                )
+                                Spacer(modifier = Modifier.height(14.dp))
+                            }
+
                             val cardTheme = com.cricketlivescore.ui.theme.LocalCardTheme.current
                             val inningsList = remember(scorecard.innings) { scorecard.innings.asReversed() }
                             val safeIndex = selectedInningIndex.coerceIn(0, inningsList.lastIndex)
@@ -474,7 +510,11 @@ fun MatchDetailSheet(
                             Spacer(modifier = Modifier.height(10.dp))
                             Text(
                                 text = "Tap any player name to view profile & stats" +
-                                    if (scorecard.fromCache) "  •  Cached" else "",
+                                    when {
+                                        scorecard.fromArchive -> "  •  Archived offline (0 API hits)"
+                                        scorecard.fromCache -> "  •  Cached"
+                                        else -> ""
+                                    },
                                 style = MaterialTheme.typography.bodySmall,
                                 color = TextMuted,
                                 textAlign = TextAlign.Center,
@@ -539,11 +579,24 @@ fun MatchDetailSheet(
                         latestBall = commentary?.balls?.firstOrNull() ?: localCommentaryBalls.firstOrNull(),
                         scoreDelta = scoreDelta,
                         isCommentaryLoading = isCommentaryLoading,
-                        onRefreshCommentary = onRefreshCommentary
+                        onRefreshCommentary = onRefreshCommentary,
+                        matchSquad = matchSquad,
+                        venueWeather = venueWeather,
+                        isWeatherLoading = isWeatherLoading,
+                        weatherError = weatherError
                     )
                 }
 
                 DetailTab.INFO -> {
+                    if (venueWeather != null || isWeatherLoading || weatherError != null) {
+                        VenueWeatherCard(
+                            weather = venueWeather,
+                            isLoading = isWeatherLoading,
+                            error = weatherError
+                        )
+                        Spacer(modifier = Modifier.height(14.dp))
+                    }
+
                     Text(
                         text = "MATCH INFO",
                         style = MaterialTheme.typography.labelSmall,
@@ -602,6 +655,14 @@ fun MatchDetailSheet(
                                 value = potm
                             )
                         }
+                        scorecard?.playerOfTheSeries?.let { pots ->
+                            DetailInfoDivider()
+                            DetailInfoRow(
+                                icon = Icons.Rounded.EmojiEvents,
+                                label = "Player of the Series",
+                                value = pots
+                            )
+                        }
                         if (scorecard != null && scorecard.umpires.isNotEmpty()) {
                             DetailInfoDivider()
                             DetailInfoRow(
@@ -639,13 +700,21 @@ fun MatchDetailSheet(
             }
         }
 
-        MatchMomentPopup(
-            event = activeMoment,
-            onDismiss = onDismissMoment,
+        Column(
             modifier = Modifier
                 .align(Alignment.TopCenter)
-                .padding(top = 8.dp, start = 16.dp, end = 16.dp)
-        )
+                .padding(top = 8.dp, start = 16.dp, end = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            MatchMomentPopup(
+                event = activeMoment,
+                onDismiss = onDismissMoment
+            )
+            FloatingWeatherAlertBanner(
+                alert = weatherAlert,
+                onDismiss = onDismissWeatherAlert
+            )
+        }
         }
     }
 }

@@ -44,7 +44,10 @@ class CricketViewModel(
     private val timeFormatter: () -> String = ::defaultTimeLabel,
     private val clockMillis: () -> Long = { System.currentTimeMillis() },
     private val themePreferences: com.cricketlivescore.ui.theme.CardThemePreferences =
-        com.cricketlivescore.ui.theme.InMemoryCardThemePreferences()
+        com.cricketlivescore.ui.theme.InMemoryCardThemePreferences(),
+    private val weatherRepository: com.cricketlivescore.data.api.WeatherRepository =
+        com.cricketlivescore.data.api.NoOpWeatherRepository,
+    private val onWeatherRainAlert: (com.cricketlivescore.data.model.WeatherRainAlert) -> Unit = {}
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(
@@ -52,7 +55,9 @@ class CricketViewModel(
             referenceTimeMillis = clockMillis(),
             selectedCardTheme = themePreferences.loadTheme(),
             staticInfoByMatchId = repository.getAllStaticMatchInfo(),
-            marqueeResetToken = 1
+            marqueeResetToken = 1,
+            archivedMatchCount = repository.getArchivedMatchCount(),
+            archivedScorecardCount = repository.getArchivedScorecardCount()
         )
     )
     val uiState: StateFlow<CricketUiState> = _uiState.asStateFlow()
@@ -115,12 +120,70 @@ class CricketViewModel(
                 selectedMatchSquad = null,
                 selectedCommentary = null,
                 commentaryError = null,
-                isCommentaryLoading = initialTab == DetailTab.COMMENTARY || initialTab == DetailTab.LIVE_ANIMATION
+                isCommentaryLoading = initialTab == DetailTab.COMMENTARY || initialTab == DetailTab.LIVE_ANIMATION,
+                selectedVenueWeather = null,
+                weatherError = null,
+                isWeatherLoading = false
             )
         }
         loadScorecardForMatch(match, forceRefresh = false)
+        loadWeatherForVenue(match.id, match.venue, isLiveMatch = match.lifecycle == MatchLifecycle.LIVE)
         if (initialTab == DetailTab.COMMENTARY || initialTab == DetailTab.LIVE_ANIMATION) {
             loadCommentaryForMatch(match, forceRefresh = false)
+        }
+    }
+
+    fun dismissWeatherAlert() {
+        _uiState.update { state ->
+            val key = state.activeWeatherAlert?.alertKey
+            state.copy(
+                activeWeatherAlert = null,
+                dismissedWeatherAlertKeys = if (key != null) state.dismissedWeatherAlertKeys + key else state.dismissedWeatherAlertKeys
+            )
+        }
+    }
+
+    private fun loadWeatherForVenue(matchId: String, venue: String, isLiveMatch: Boolean) {
+        val cleanVenue = venue.trim()
+        if (cleanVenue.isEmpty() || cleanVenue.equals("Venue TBD", ignoreCase = true)) return
+        _uiState.update { it.copy(isWeatherLoading = true, weatherError = null) }
+        viewModelScope.launch {
+            when (val result = weatherRepository.getWeatherForVenue(cleanVenue)) {
+                is ApiResult.Success -> {
+                    val weather = result.value
+                    val alert = weather.rainAlert?.takeIf { isLiveMatch }
+                    _uiState.update { state ->
+                        val nextAlert = if (alert != null && alert.alertKey !in state.dismissedWeatherAlertKeys) {
+                            alert
+                        } else {
+                            state.activeWeatherAlert
+                        }
+                        if (state.selectedMatch?.id == matchId) {
+                            state.copy(
+                                selectedVenueWeather = weather,
+                                isWeatherLoading = false,
+                                weatherError = null,
+                                activeWeatherAlert = nextAlert
+                            )
+                        } else {
+                            state.copy(activeWeatherAlert = nextAlert)
+                        }
+                    }
+                    if (alert != null && alert.alertKey !in _uiState.value.dismissedWeatherAlertKeys) {
+                        onWeatherRainAlert(alert)
+                    }
+                }
+                is ApiResult.Error -> {
+                    if (_uiState.value.selectedMatch?.id == matchId) {
+                        _uiState.update {
+                            it.copy(
+                                isWeatherLoading = false,
+                                weatherError = result.error.message
+                            )
+                        }
+                    }
+                }
+            }
         }
     }
 
@@ -237,8 +300,15 @@ class CricketViewModel(
                                 selectedScorecard = result.value,
                                 isScorecardLoading = false,
                                 scorecardError = null,
-                                quota = result.value.quota ?: it.quota
+                                quota = result.value.quota ?: it.quota,
+                                archivedScorecardCount = repository.getArchivedScorecardCount()
                             )
+                        }
+                        if (_uiState.value.selectedVenueWeather == null &&
+                            !result.value.venue.isNullOrBlank() &&
+                            !result.value.venue.equals(match.venue, ignoreCase = true)
+                        ) {
+                            loadWeatherForVenue(match.id, result.value.venue, match.lifecycle == MatchLifecycle.LIVE)
                         }
                         if (match.lifecycle == MatchLifecycle.LIVE) {
                             recordMomentEvents(
@@ -437,7 +507,10 @@ class CricketViewModel(
                 scorecardError = null,
                 selectedCommentary = null,
                 isCommentaryLoading = false,
-                commentaryError = null
+                commentaryError = null,
+                selectedVenueWeather = null,
+                isWeatherLoading = false,
+                weatherError = null
             )
         }
     }
@@ -537,8 +610,19 @@ class CricketViewModel(
                             } else {
                                 timeFormatter()
                             },
-                            referenceTimeMillis = clockMillis()
+                            referenceTimeMillis = clockMillis(),
+                            archivedMatchCount = repository.getArchivedMatchCount(),
+                            archivedScorecardCount = repository.getArchivedScorecardCount()
                         )
+                    }
+                    // Proactively check weather for the first live match (30-min cached per venue)
+                    val firstLiveWithVenue = refreshedMatches.firstOrNull {
+                        it.lifecycle == MatchLifecycle.LIVE &&
+                            it.venue.isNotBlank() &&
+                            !it.venue.equals("Venue TBD", ignoreCase = true)
+                    }
+                    if (firstLiveWithVenue != null && _uiState.value.selectedMatch == null) {
+                        loadWeatherForVenue(firstLiveWithVenue.id, firstLiveWithVenue.venue, isLiveMatch = true)
                     }
                 }
 
@@ -644,7 +728,10 @@ class CricketViewModel(
         private val reactionsRepository: CricketReactionsRepository,
         private val onMatchesSynced: (List<CricketMatch>) -> Unit = {},
         private val themePreferences: com.cricketlivescore.ui.theme.CardThemePreferences =
-            com.cricketlivescore.ui.theme.InMemoryCardThemePreferences()
+            com.cricketlivescore.ui.theme.InMemoryCardThemePreferences(),
+        private val weatherRepository: com.cricketlivescore.data.api.WeatherRepository =
+            com.cricketlivescore.data.api.NoOpWeatherRepository,
+        private val onWeatherRainAlert: (com.cricketlivescore.data.model.WeatherRainAlert) -> Unit = {}
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
@@ -653,7 +740,9 @@ class CricketViewModel(
                 newsRepository = newsRepository,
                 reactionsRepository = reactionsRepository,
                 onMatchesSynced = onMatchesSynced,
-                themePreferences = themePreferences
+                themePreferences = themePreferences,
+                weatherRepository = weatherRepository,
+                onWeatherRainAlert = onWeatherRainAlert
             ) as T
         }
     }

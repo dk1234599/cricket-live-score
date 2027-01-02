@@ -86,6 +86,7 @@ fun LiveScoresScreen(
     onRefreshScorecard: () -> Unit,
     onRefreshCommentary: () -> Unit = {},
     onDismissMatchMoment: (String) -> Unit = {},
+    onDismissWeatherAlert: () -> Unit = {},
     onOpenMatch: (CricketMatch, DetailTab) -> Unit,
     onSelectDetailTab: (DetailTab) -> Unit,
     onDismissSheet: () -> Unit,
@@ -270,6 +271,14 @@ fun LiveScoresScreen(
                     )
                 }
             }
+
+            com.cricketlivescore.ui.components.FloatingWeatherAlertBanner(
+                alert = uiState.activeWeatherAlert,
+                onDismiss = onDismissWeatherAlert,
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(horizontal = 14.dp, vertical = 8.dp)
+            )
         }
     }
 
@@ -288,6 +297,12 @@ fun LiveScoresScreen(
             scoreDelta = uiState.latestScoreDeltas[m.id],
             knownPlayerProfiles = uiState.knownPlayerProfiles,
             matchSquad = uiState.selectedMatchSquad,
+            newsArticles = uiState.newsArticles,
+            venueWeather = uiState.selectedVenueWeather,
+            isWeatherLoading = uiState.isWeatherLoading,
+            weatherError = uiState.weatherError,
+            weatherAlert = uiState.activeWeatherAlert,
+            onDismissWeatherAlert = onDismissWeatherAlert,
             activeMoment = uiState.activeMatchMoments[m.id],
             onDismissMoment = { onDismissMatchMoment(m.id) },
             onSelectTab = onSelectDetailTab,

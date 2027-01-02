@@ -567,6 +567,27 @@ fun MoreScreen(
                 )
             }
 
+            Spacer(modifier = Modifier.height(6.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Offline archive",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = TextMuted
+                )
+                Text(
+                    text = "${uiState.archivedMatchCount} matches • ${uiState.archivedScorecardCount} scorecards",
+                    style = MaterialTheme.typography.bodySmall.copy(
+                        fontWeight = FontWeight.Medium,
+                        fontFeatureSettings = "tnum"
+                    ),
+                    color = cardTheme.accent
+                )
+            }
+
             Spacer(modifier = Modifier.height(16.dp))
 
             Button(
@@ -676,7 +697,7 @@ fun MoreScreen(
             MoreInfoRow(
                 icon = Icons.Rounded.Key,
                 title = "Data Sources",
-                value = "CricAPI v1 • Google News, ESPNcricinfo & BBC Sport RSS"
+                value = "CricAPI v1 • Open-Meteo Weather • Google News, ESPNcricinfo & BBC Sport RSS"
             )
             HorizontalDivider(color = cardTheme.subtleBorder, thickness = 0.75.dp)
             MoreInfoRow(

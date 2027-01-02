@@ -83,7 +83,16 @@ data class CricketUiState(
     val isNewsLoading: Boolean = false,
     val isNewsRefreshing: Boolean = false,
     val newsError: String? = null,
-    val newsLastUpdatedLabel: String? = null
+    val newsLastUpdatedLabel: String? = null,
+    // Venue weather & 2-3h rain alert state (Open-Meteo, free, no API key)
+    val selectedVenueWeather: com.cricketlivescore.data.model.VenueWeather? = null,
+    val isWeatherLoading: Boolean = false,
+    val weatherError: String? = null,
+    val activeWeatherAlert: com.cricketlivescore.data.model.WeatherRainAlert? = null,
+    val dismissedWeatherAlertKeys: Set<String> = emptySet(),
+    // Permanent local archive stats
+    val archivedMatchCount: Int = 0,
+    val archivedScorecardCount: Int = 0
 ) {
     val hasData: Boolean
         get() = matches.isNotEmpty()

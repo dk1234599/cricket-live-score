@@ -359,7 +359,10 @@ class CricketApiClient(
                                         name = p.name.trim(),
                                         role = p.role?.trim().orEmpty(),
                                         battingStyle = p.battingStyle?.trim().orEmpty(),
-                                        bowlingStyle = p.bowlingStyle?.trim().orEmpty()
+                                        bowlingStyle = p.bowlingStyle?.trim().orEmpty(),
+                                        imgUrl = (p.playerImg ?: p.img)?.trim()?.takeIf {
+                                            it.startsWith("https://") && !it.contains("icon512", ignoreCase = true)
+                                        }
                                     )
                                 }
                             )

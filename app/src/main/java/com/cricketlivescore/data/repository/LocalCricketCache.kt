@@ -123,6 +123,8 @@ class SharedPrefsLocalCricketCache(
                 putOpt("toss", scorecard.tossSummary)
                 putOpt("winner", scorecard.matchWinner)
                 putOpt("potm", scorecard.playerOfTheMatch)
+                putOpt("pots", scorecard.playerOfTheSeries)
+                put("quotes", JSONArray(scorecard.postMatchQuotes))
                 put("umpires", JSONArray(scorecard.umpires))
                 putOpt("referee", scorecard.matchReferee)
                 putOpt("weather", scorecard.weather)
@@ -149,6 +151,13 @@ class SharedPrefsLocalCricketCache(
                 val uArr = obj.optJSONArray("umpires") ?: JSONArray()
                 for (i in 0 until uArr.length()) add(uArr.optString(i))
             }
+            val quotes = buildList {
+                val qArr = obj.optJSONArray("quotes") ?: JSONArray()
+                for (i in 0 until qArr.length()) {
+                    val q = qArr.optString(i)
+                    if (q.isNotBlank()) add(q)
+                }
+            }
             val innings = buildList {
                 val iArr = obj.optJSONArray("innings") ?: JSONArray()
                 for (i in 0 until iArr.length()) {
@@ -172,7 +181,9 @@ class SharedPrefsLocalCricketCache(
                     fromCache = true,
                     matchReferee = obj.optString("referee").takeIf { it.isNotBlank() && it != "null" },
                     weather = obj.optString("weather").takeIf { it.isNotBlank() && it != "null" },
-                    seriesName = obj.optString("seriesName").takeIf { it.isNotBlank() && it != "null" }
+                    seriesName = obj.optString("seriesName").takeIf { it.isNotBlank() && it != "null" },
+                    playerOfTheSeries = obj.optString("pots").takeIf { it.isNotBlank() && it != "null" },
+                    postMatchQuotes = quotes
                 ),
                 storedAtMillis = ts
             )
@@ -247,6 +258,7 @@ class SharedPrefsLocalCricketCache(
                         put("role", p.role)
                         put("bat", p.battingStyle)
                         put("bowl", p.bowlingStyle)
+                        putOpt("img", p.imgUrl)
                     })
                 }
                 teamsArr.put(JSONObject().apply {
@@ -281,7 +293,8 @@ class SharedPrefsLocalCricketCache(
                                     name = pObj.optString("name"),
                                     role = pObj.optString("role"),
                                     battingStyle = pObj.optString("bat"),
-                                    bowlingStyle = pObj.optString("bowl")
+                                    bowlingStyle = pObj.optString("bowl"),
+                                    imgUrl = pObj.optString("img").takeIf { it.isNotBlank() && it != "null" }
                                 )
                             )
                         }
