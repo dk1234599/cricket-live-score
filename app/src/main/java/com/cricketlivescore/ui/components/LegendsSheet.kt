@@ -88,19 +88,19 @@ fun LegendsSheet(
 
             LegendSectionCard(title = "MATCH FORMATS & DAYS") {
                 LegendRow(
-                    icon = { FormatBallIcon(FormatIconType.TEST_RED, MatchCategory.INTERNATIONAL, isLive = false, size = 24.dp) },
+                    icon = { FormatBallIcon(FormatIconType.TEST_DAY, MatchCategory.INTERNATIONAL, isLive = false, size = 24.dp) },
                     title = "Red Ball",
                     description = "Day Test / First-Class match"
                 )
                 LegendDivider()
                 LegendRow(
-                    icon = { FormatBallIcon(FormatIconType.TEST_PINK, MatchCategory.INTERNATIONAL, isLive = false, size = 24.dp) },
+                    icon = { FormatBallIcon(FormatIconType.TEST_DAY_NIGHT, MatchCategory.INTERNATIONAL, isLive = false, size = 24.dp) },
                     title = "Pink Ball",
                     description = "Day-Night (D/N) Test match"
                 )
                 LegendDivider()
                 LegendRow(
-                    icon = { FormatBallIcon(FormatIconType.ODI_WHITE, MatchCategory.INTERNATIONAL, isLive = false, size = 24.dp) },
+                    icon = { FormatBallIcon(FormatIconType.ODI, MatchCategory.INTERNATIONAL, isLive = false, size = 24.dp) },
                     title = "White Ball",
                     description = "One-Day International (ODI) / List A"
                 )
